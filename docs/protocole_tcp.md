@@ -54,11 +54,14 @@ Stäubli                                   PC P-IA (SO-101)
   (repère direct). Millimètres.
 - Calibration commune : le robot apprend `fEchange` sur 3 points de la nappe : origine, coin bas
   droit (sur X), coin haut gauche (côté Y positif).
-- **RZ** : degrés, **antihoraire** vu de dessus. `RZ = 0` : une **pointe** de la pièce vers +Y.
+- **RZ** : degrés, **horaire** vu de dessus (RZ augmente quand on tourne la pièce dans le sens des
+  aiguilles d'une montre). `RZ = 0` : une **pointe** de la pièce vers +Y.
+- **Triangle** (isocèle : deux côtés d'environ 34 mm, un de 30 mm, mesurés par la caméra) : la
+  pointe de référence est celle où se rejoignent **les deux grands côtés** (opposée au petit).
 
 | Forme | Plage de RZ |
 |---|---|
-| Triangle | 0 à 120° |
+| Triangle | 0 à 360° |
 | Étoile | 0 à 72° |
 | Hexagone | 0 à 60° |
 | Cercle | toujours 0 |
@@ -100,7 +103,7 @@ jusqu'à ce que l'opérateur confirme que le Stäubli est hors de la zone, touch
 | Essai | Commandes P-IA | Remplace |
 |---|---|---|
 | Communication seule, coordonnées **fictives** (mouvement robot désactivé) | `python echange_tcp.py` puis `o`, `v 130.5 46.2 30`, `x` | Hercules (tests T1 à T4, T8, T9) |
-| Cellule complète sans le Stäubli | `python cellule.py …` et `python scripts/faux_staubli.py` | le robot |
+| Cellule complète sans le Stäubli | `python cellule.py …` (le bras bouge seul) et `python scripts/faux_staubli.py` | le robot |
 | Les deux cellules | `python cellule.py …` | |
 
 Les tests T5 à T7 (trames volontairement fausses) restent à faire avec Hercules.

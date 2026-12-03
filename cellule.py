@@ -1,26 +1,38 @@
 """
-cellule.py - essai en DEUX ÉTAPES : communication avec le Stäubli, flux masqué et mesure, le
-modèle étant lancé à la main.
+cellule.py - communication avec le Stäubli, flux masqué, modèle et mesure. Automatique par défaut
+(le bras bouge seul, voir plus bas) ; --manuel pour lancer le modèle à la main.
 
   1. Le Stäubli demande une forme (GET-Query) : le flux masqué montre une pièce conforme de cette
      forme.
-  2. Terminal 2, bras AU REPOS : ./scripts/rollout_echange.sh  (le bras revient au repos à la fin).
-  3. Quand le bras est au repos : touche v. La pièce est mesurée dans la zone d'échange avec `top`
-     et les coordonnées sont envoyées (GET-Respond). Le SO-101 ne doit plus bouger.
+  2. Le modèle « échange » dépose la pièce et le bras revient au repos (avec --manuel :
+     ./scripts/rollout_echange.sh dans le terminal 2, bras au repos).
+  3. La pièce est mesurée dans la zone d'échange avec `top` (touche v avec --manuel) et les
+     coordonnées sont envoyées (GET-Respond). Le SO-101 ne doit plus bouger.
   4. ACK du Stäubli : la cellule répond ACK-End et redevient libre.
 
 Lancement (remplace flux_masque.py, qui ne doit pas tourner en même temps) :
     source local.env
-    python cellule.py --cams side=$SIDE top=$TOP angle45=$ANGLE45
+    python cellule.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 --pas-max 45
 
 Touches (dans la fenêtre d'aperçu, ou lettre + Entrée dans ce terminal) :
     o = j'ai vérifié : le Stäubli est hors de la zone (au démarrage ou après un blocage)
     v = le bras est au repos, la pièce est posée : mesurer et envoyer
     n = nouvelle cible (second essai)        x = répondre NONE (pas de pièce)
+    r = rafraîchir la vue (détection refaite de zéro, refusé pendant que le modèle tourne)
     q = quitter
 
-La cellule NE COMMANDE PAS le SO-101 : elle refuse d'envoyer des coordonnées tant qu'un programme
-LeRobot tourne, et alerte s'il en démarre un pendant que le Stäubli a la zone.
+Avec --manuel, la cellule NE COMMANDE PAS le SO-101 : elle refuse d'envoyer des coordonnées tant
+qu'un programme LeRobot tourne, et alerte s'il en démarre un pendant que le Stäubli a la zone.
+
+Mode automatique (PAR DÉFAUT ; ajouter --pas-max 45), bras AU REPOS au lancement : les deux
+modèles sont chargés une fois (bras.py) ; demande -> cible -> compte à rebours -> modèle « échange » -> retour au repos
+-> mesure -> envoi. Second essai automatique si la pièce n'est pas arrivée.
+    ESPACE (fenêtre) ou Entrée seul (terminal) = ARRÊT du bras (logiciel ; l'urgence reste
+        la coupure de l'alimentation)
+    h = après un arrêt, passage libre : retour au repos       g = reprendre l'automatique
+    p = avec --sans-tri-auto : trier une pièce défectueuse vers la poubelle
+Sans demande en cours, une pièce non conforme de l'alimentation est triée seule vers la poubelle.
+Une demande reçue pendant un tri est retenue et traitée dès que le bras est revenu au repos.
 """
 import argparse
 import os
@@ -34,6 +46,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from bras import MODELES, BrasDistant
 from calibration import Calibration, charger_points
 from conformite import FORMES, References, _texte
 from echange_tcp import (BLOQUE, FORMES_ROBOT, LIBRE, NOMS_ROBOT, PORT, PREPARATION, STAUBLI,
@@ -79,7 +92,20 @@ class Cellule:
 
     def __init__(self, echange, flux, vision, processus=processus_bras, horloge=time.monotonic,
                  delai_none=5.0, n_mesures=8, intervalle_mesure=0.1, duree_releve=6.0,
-                 periode_observation=0.33, seuil_encombrement=0.02):
+                 periode_observation=0.33, seuil_encombrement=0.02, bras=None,
+                 delai_lancement=3.0, delai_depose=1.0, tri_auto=True):
+        self.bras = bras               # None : le modèle est lancé à la main
+        self.delai_lancement = delai_lancement
+        self.delai_depose = delai_depose
+        self.suspendu = ""             # raison : plus rien d'automatique jusqu'à g
+        self._tri = False              # tri d'une pièce défectueuse demandé (auto ou touche p)
+        self.tri_auto = tri_auto       # sans demande : trier les pièces non conformes
+        self._tentatives_tri = []      # positions (mm) des pièces dont le tri a été lancé
+        self._blocage_dit = False
+        self._t_invalide = None
+        self._modele_en_cours = None
+        self._image_prec, self._t_bouge = None, -1e9
+        self._depart = None            # compte à rebours : (clé, début)
         self.echange, self.flux, self.vision = echange, flux, vision
         self.processus, self.horloge = processus, horloge
         self.delai_none, self.n_mesures = delai_none, n_mesures
@@ -108,6 +134,12 @@ class Cellule:
         self._zone_examinee = False
         self.deja_dans_zone = False
         self.message = ""
+        self._lance = False            # le geste de cette demande a déjà été lancé
+        self._numero_geste = None
+        self._t_mesure_auto = None
+        self._depart = None
+        self._depose = []              # pendant le geste : (heure, x, y) de la pièce posée
+        self._fin_demandee = False
 
     def _dire(self, message):
         self.message = message
@@ -122,6 +154,8 @@ class Cellule:
         t = self.horloge()
         if maintenant_obligatoire or t - self._t_procs >= 0.5:
             self._procs, self._t_procs = self.processus(), t
+        if self.bras is not None and self.bras.en_mouvement:
+            return self._procs + ["le modèle"]
         return self._procs
 
     @property
@@ -131,9 +165,24 @@ class Cellule:
     # ---- actions de l'opérateur ---------------------------------------------
     def touche(self, t):
         photo = self.echange.photo()
+        if t == " ":
+            rien_en_cours = (self.bras is not None and self.bras.etat in ("pret", "chargement")
+                             and not self._tri and self._depart is None and self._releve is None
+                             and photo["etat"] != PREPARATION)
+            if rien_en_cours:
+                self._dire("rien à arrêter")
+            else:
+                self.arret_urgence("touche d'arrêt")
+            return
+        if t in ("h", "g", "p"):
+            self._touche_auto(t, photo)
+            return
         if t == "o":
             if not self.echange.confirmer_zone_libre():
                 self._dire("o : rien à confirmer, la cellule n'est pas bloquée")
+            return
+        if t == "r":
+            self._rafraichir()
             return
         if t not in ("v", "x", "n"):
             return
@@ -145,9 +194,15 @@ class Cellule:
             if self.echange.envoyer_none(self._numero):
                 self._dire("NONE envoyé")
         elif t == "n":
+            if self.bras is not None and self.bras.en_mouvement:
+                self._dire("n REFUSÉ : le bras est en mouvement")
+                return
             self._releve = None
+            self._lance, self._t_mesure_auto, self.deja_dans_zone = False, None, False
             self.flux.nouvelle_cible()
             self._dire("nouvelle cible : vérifiez l'aperçu, puis relancez le modèle")
+        elif self.bras is not None and not self.bras.pret:
+            self._dire(f"v REFUSÉ : bras « {self.bras.etat} », il doit être au repos")
         elif self._releve is None:
             procs = self._processus(True)
             if procs:
@@ -162,19 +217,233 @@ class Cellule:
             self._seq = self.flux.image_brute(self.vision.camera)[0]
             self._dire("mesure en cours...")
 
+    def _rafraichir(self):
+        procs = self._processus(True)
+        if procs:                      # on ne change pas les images pendant que le modèle les regarde
+            self._dire(f"r REFUSÉ : {', '.join(procs)} tourne encore")
+            return
+        self._releve = None
+        self.flux.rafraichir()
+        self._t_cible = self.horloge()           # le délai avant NONE repart
+        self._zone_examinee = self.deja_dans_zone = False
+        self.observation, self._t_observation = None, -1e9
+        self._dire("vue rafraîchie : vérifiez l'aperçu")
+
+    # ---- mode automatique ------------------------------------------------------
+    def arret_urgence(self, raison):
+        if self.bras is None:
+            self._dire("ARRÊT : la cellule ne pilote pas le bras (Ctrl+C terminal 2 ou "
+                       "couper l'alimentation)")
+            return
+        self.bras.arreter()
+        self.suspendu = raison
+        self._releve, self._t_mesure_auto, self._depart, self._tri = None, None, None, False
+        self._dire(f"ARRÊT ({raison}). h = retour au repos si le passage est libre, g = reprendre")
+
+    def _touche_auto(self, t, photo):
+        if self.bras is None:
+            self._dire(f"{t} : indisponible avec --manuel")
+        elif t == "h":
+            if not photo["mouvement_autorise"]:
+                self._dire("h REFUSÉ : le SO-101 ne doit pas bouger maintenant")
+            elif not self.bras.repos():
+                self._dire("h : le bras n'est pas arrêté hors repos")
+            else:
+                self._dire("retour au repos...")
+        elif t == "g":
+            if not self.bras.pret:
+                self._dire(f"g REFUSÉ : bras « {self.bras.etat} » (h = retour au repos)")
+                return
+            self.suspendu = ""
+            self._lance, self._essais, self._depart = False, 0, None
+            self._tentatives_tri, self._blocage_dit = [], False
+            self.deja_dans_zone = self._zone_examinee = False
+            self._dire("automatique repris")
+        elif self.suspendu:
+            self._dire("p REFUSÉ : automatique suspendu, taper g d'abord")
+        elif photo["etat"] != LIBRE:
+            self._dire("p REFUSÉ : demande en cours ou cellule bloquée (o)")
+        elif not self.bras.pret:
+            self._dire(f"p REFUSÉ : bras « {self.bras.etat} »")
+        else:
+            self._tri, self._depart = True, None
+            self._tentatives_tri, self._blocage_dit = [], False
+            self._dire("tri : recherche d'une pièce défectueuse")
+
+    def _suivre_bras(self, photo, t):
+        for nom, detail in self.bras.lire_evenements():
+            if nom == "pret":
+                self._dire("modèles chargés, bras prêt")
+            elif nom == "depart":
+                self._dire(f"modèle {detail} en cours (ESPACE = arrêt)")
+            elif nom == "repos":
+                self._dire("bras au repos : g = reprendre l'automatique")
+            elif nom == "fini" and detail == "poubelle":
+                self._tri = False
+                self._dire("tri terminé")
+            elif nom == "fini":
+                if (not self.suspendu and photo["etat"] == PREPARATION
+                        and self._numero_geste == photo["numero"]):
+                    self._t_mesure_auto = t + 1.0          # laisse la pièce et le bras se poser
+                    self._dire("geste terminé : mesure dans 1 s")
+            elif nom == "alerte":
+                self._dire(f"ALERTE bras : {detail}")
+            else:                                          # arret, erreur, mort
+                self.suspendu = self.suspendu or detail or nom
+                self._tri, self._t_mesure_auto = False, None
+                self._dire(f"bras {nom} : {detail}")
+
+    def _decompte(self, cle, t):
+        """True quand la situation `cle` dure depuis delai_lancement."""
+        if self._depart is None or self._depart[0] != cle:
+            self._depart = (cle, t)
+            self._dire(f"départ dans {self.delai_lancement:.0f} s (ESPACE = annuler)")
+        if t - self._depart[1] < self.delai_lancement:
+            return False
+        self._depart = None
+        return True
+
+    def _automatiser(self, photo, voulue, t):
+        if self.bras.en_mouvement:
+            if not photo["mouvement_autorise"]:
+                self.arret_urgence("la cellule interdit tout mouvement")
+            elif t - self._t_image > 2.0:
+                self.arret_urgence("caméra top figée")
+            return
+        if self.suspendu or self._releve is not None or self._processus():
+            self._depart = None
+            return
+        etat = photo["etat"]
+        verrou = self._forme_flux == voulue and self.flux.selection.verrouille
+        libre = self.observation is not None and self.observation.encombrement <= self.seuil
+        if etat == PREPARATION:
+            if self._t_mesure_auto is not None:
+                if t >= self._t_mesure_auto:
+                    self._t_mesure_auto = None
+                    self.touche("v")
+            elif self._lance or self._essais >= ESSAIS_DEPOT or not self.bras.pret:
+                self._depart = None
+            elif self.deja_dans_zone:
+                self._lance = True
+                self.touche("v")
+            elif verrou and libre and self._zone_examinee:
+                if self._decompte((self._numero, self.flux.selection.cible_id), t):
+                    if self.bras.lancer("echange"):
+                        self._modele_en_cours = "echange"
+                        self._lance, self._numero_geste = True, self._numero
+                        self._depose, self._fin_demandee = [], False
+            else:
+                self._depart = None
+        elif etat == LIBRE and self.bras.pret:
+            if self.tri_auto:
+                self._tri = True       # le flux passe en mode « défaut » au tour suivant
+            if self._tri:
+                self._trier(t)
+
+    def _trier(self, t):
+        """Aucune demande : lancer le modèle « poubelle » sur une pièce non conforme de la zone
+        d'alimentation, quand rien n'y bouge. Deux essais au plus par pièce."""
+        selection = self.flux.selection
+        pret = self._forme_flux == "defaut" and t - self._t_cible >= 1.0
+        if pret and t - self._t_cible >= 2.0:          # pièce partie : ses essais sont oubliés
+            defauts = [(p["x"], p["y"]) for p in selection.inventaire() if not p["conforme"]]
+            self._tentatives_tri = [q for q in self._tentatives_tri
+                                    if any(np.hypot(q[0] - x, q[1] - y) <= 20 for x, y in defauts)]
+        if not pret or not selection.verrouille:
+            self._depart = None
+            if not self.tri_auto and t - self._t_cible >= max(self.delai_none, 5.0):
+                self._tri = False
+                self._dire("tri abandonné : aucune pièce défectueuse trouvée")
+            return
+        cible = selection.cible()
+        valable = (cible is not None and not cible["conforme"]
+                   and self.vision.calib.dans_zone((cible["x"], cible["y"])))
+        if valable:
+            essais = sum(np.hypot(x - cible["x"], y - cible["y"]) <= 20
+                         for x, y in self._tentatives_tri)
+            if essais >= ESSAIS_DEPOT:
+                valable = False
+                if not self._blocage_dit:
+                    self._blocage_dit = True
+                    self._dire(f"ALERTE tri : pièce toujours là après {essais} essais, laissée "
+                               f"(la déplacer, ou g)")
+        if not valable:                        # pièce disparue ou refusée : en choisir une autre
+            self._depart = None
+            if self._t_invalide is None:
+                self._t_invalide = t
+            elif t - self._t_invalide >= 2.0:
+                self._t_invalide = None
+                self.flux.nouvelle_cible()
+            return
+        self._t_invalide = None
+        if t - self._t_bouge < 1.0:            # une main dans l'alimentation : on attend
+            self._depart = None
+        elif self._decompte(("tri", selection.cible_id), t):
+            if self.bras.lancer("poubelle"):
+                self._modele_en_cours, self._blocage_dit = "poubelle", False
+                self._tentatives_tri.append((cible["x"], cible["y"]))
+
+    def _guetter_mouvement(self, image, t):
+        """Note l'heure du dernier changement dans la zone d'alimentation (main, pièce posée)."""
+        calib = self.vision.calib
+        if calib.zone is None:
+            return
+        floue = cv2.GaussianBlur(image, (5, 5), 0)
+        coins = calib.vers_image(self.vision.camera, calib.zone, (image.shape[1], image.shape[0]))
+        zone = np.zeros(image.shape[:2], np.uint8)
+        cv2.fillPoly(zone, [np.round(coins).astype(np.int32)], 255)
+        if self._image_prec is not None and zone.any():
+            change = (cv2.absdiff(floue, self._image_prec).max(axis=2) > 25) & (zone > 0)
+            if change.sum() > 0.004 * (zone > 0).sum():
+                self._t_bouge = t
+        self._image_prec = floue
+
+    def _guetter_depose(self, forme, t):
+        """Pendant le geste « échange » : la pièce demandée est dans la zone, immobile, et le bras
+        n'y est plus -> fin du geste. La mesure et l'envoi suivent le retour au repos."""
+        photo = self.echange.photo()
+        if (self._fin_demandee or self.suspendu or not self.bras.en_mouvement
+                or photo["etat"] != PREPARATION or photo["numero"] != self._numero_geste):
+            return
+        obs = self.observation
+        vues = [p for p in obs.pieces if correspond(p, forme)]
+        if obs.encombrement > self.seuil or len(vues) != 1:
+            self._depose = []
+            return
+        x, y = vues[0]["x"], vues[0]["y"]
+        if self._depose and np.hypot(x - self._depose[0][1], y - self._depose[0][2]) > 3:
+            self._depose = []
+        self._depose.append((t, x, y))
+        if len(self._depose) >= 3 and t - self._depose[0][0] >= self.delai_depose:
+            self._fin_demandee = True
+            self.bras.terminer()
+            self._dire("pièce déposée : fin du geste, retour au repos")
+
     # ---- boucle ----------------------------------------------------------------
     def tick(self):
         photo = self.echange.photo()
         etat, t = photo["etat"], self.horloge()
+        if self.bras is not None:
+            self._suivre_bras(photo, t)
         procs = self._processus()
         if etat == PREPARATION and photo["numero"] != self._numero:
             self._numero = photo["numero"]
             self._nouvelle_demande()
             self._forme_flux = _A_REFAIRE
-            self._dire(f"demande {photo['forme']} : lancer ./scripts/rollout_echange.sh, puis v")
+            if self.bras is None:
+                self._dire(f"demande {photo['forme']} : lancer ./scripts/rollout_echange.sh, puis v")
+            else:
+                self._tri = False
+                if self.bras.en_mouvement and self._modele_en_cours == "poubelle":
+                    self._dire(f"demande {photo['forme']} retenue : lancée après le tri en cours")
+                else:
+                    self._dire(f"demande {photo['forme']}")
         if etat != PREPARATION:
             self._releve = None
-        voulue = FORMES_ROBOT[photo["forme"]] if etat == PREPARATION else None
+        if etat == PREPARATION:
+            voulue = FORMES_ROBOT[photo["forme"]]
+        else:
+            voulue = "defaut" if self._tri and etat == LIBRE else None
         # on ne change pas les images pendant que le modèle les regarde
         if voulue != self._forme_flux and not procs:
             self.flux.choisir_forme(voulue)
@@ -199,8 +468,14 @@ class Cellule:
             self._observer(image, t)
             if etat == PREPARATION:
                 self._examiner(voulue, t, procs)
+                if self.bras is not None:
+                    self._guetter_depose(voulue, t)
+        if self.bras is not None:
+            self._automatiser(self.echange.photo(), voulue, t)
 
     def _observer(self, image, t):
+        if self.bras is not None:
+            self._guetter_mouvement(image, t)
         self.observation = self.vision.observer(image)
         self._t_observation = t
 
@@ -253,7 +528,11 @@ class Cellule:
                            f"RZ={r.rz:.1f}" + "".join(f" [{m}]" for m in r.remarques))
         elif r.absente:
             self._essais += 1
-            if self._essais < ESSAIS_DEPOT:
+            if self._essais < ESSAIS_DEPOT and self.bras is not None and not self.suspendu:
+                self._lance, self.deja_dans_zone = False, False
+                self.flux.nouvelle_cible()
+                self._dire(f"{r.raison}. Second essai automatique")
+            elif self._essais < ESSAIS_DEPOT:
                 self._dire(f"{r.raison}. Second essai : n (nouvelle cible), relancer le modèle, v")
             else:
                 self._dire(f"ALERTE : {self._essais} essais ratés, rien n'est envoyé. {r.raison}. "
@@ -269,10 +548,25 @@ class Cellule:
             return f"{photo['raison']}. Taper o si le Stäubli est hors de la zone"
         if etat == STAUBLI:
             return f"Le Stäubli a la zone ({photo['forme']}) : NE PAS BOUGER LE SO-101"
-        if etat == LIBRE:
+        bras_a_signaler = self.bras is not None and (        # tri : départ, mouvement, arrêt
+            self.bras.en_mouvement or self.suspendu or self._depart is not None)
+        if etat == LIBRE and not bras_a_signaler:
             return "En attente d'une demande" if photo["connecte"] else "Robot non connecté"
         if self.mesure_en_cours:
             return "Mesure en cours : ne rien toucher"
+        if self.bras is not None:
+            if self.bras.en_mouvement:
+                if etat == PREPARATION and self._modele_en_cours == "poubelle":
+                    return f"TRI EN COURS, demande {photo['forme']} retenue : ESPACE = arrêt"
+                return "BRAS EN MOUVEMENT : ESPACE = arrêt"
+            if self.suspendu:
+                return f"ARRÊT ({self.suspendu}) : h = retour au repos, g = reprendre"
+            if self.bras.etat == "chargement":
+                return "Chargement des modèles..."
+            if self._depart is not None:
+                reste = max(self.delai_lancement - (self.horloge() - self._depart[1]), 0)
+                return f"DÉPART DU BRAS dans {reste:.0f} s : ESPACE = annuler"
+            return f"Demande {photo['forme']} : automatique"
         if self._procs:
             return "Modèle en cours : attendre la fin (bras au repos), puis v"
         if self.deja_dans_zone:
@@ -309,7 +603,7 @@ def dessiner_zone(image, vision, observation):
         nom = NOMS_ROBOT.get(p["forme"], p["forme"])
         rz = orientation(p["forme"], p["points"])
         if p["forme"] in SYMETRIE:
-            a = np.radians(rz + 90)
+            a = np.radians(90 - rz)              # RZ est horaire, 0 = vers +Y
             bout = p["table"] + 28 * (np.cos(a) * repere.ex + np.sin(a) * repere.ey)
             cv2.arrowedLine(img, c.tolist(), px([bout])[0].tolist(), (0, 0, 0), 2, tipLength=0.25)
         _texte(img, f"{nom} X={p['x']:.1f} Y={p['y']:.1f} RZ={rz:.0f}",
@@ -348,15 +642,21 @@ def composer(flux, cellule, evenements, echelle=0.7):
     _texte(bandeau, cellule.consigne(), (10, 60), couleur, 0.55)
     _texte(bandeau, cellule.alerte or cellule.message, (10, 84),
            (0, 0, 255) if cellule.alerte else (90, 90, 90), 0.45)
-    for i, ligne in enumerate(list(evenements)[-3:]):
+    for i, ligne in enumerate(list(evenements)[-(2 if cellule.bras is not None else 3):]):
         _texte(bandeau, ligne, (10, 106 + 18 * i), (60, 60, 60), 0.4)
+    if cellule.bras is not None:
+        _texte(bandeau, "ESPACE = ARRET | h = repos | g = reprendre | p = poubelle",
+               (10, 148), (0, 0, 255), 0.45)
     _texte(bandeau, "o = zone libre | v = mesurer et envoyer | n = nouvelle cible | x = NONE | "
-                    "q = quitter", (10, 164), (60, 60, 60), 0.4)
+                    "r = rafraichir | q = quitter", (10, 164), (60, 60, 60), 0.4)
     return np.vstack([bandeau, grille])
 
 
 # --------------------------------------------------------------------------- #
 def main(args):
+    # Par défaut OpenCV lance un fil par cœur pour chaque petite opération : trois flux caméra
+    # occupaient ~5 cœurs en attente et ralentissaient la boucle du bras. 2 fils : même durée.
+    cv2.setNumThreads(2)
     cams = parse_cams(args.cams)
     sorties = dict(parse_cams(args.sorties))
     if args.camera_ref not in dict(cams):
@@ -364,6 +664,12 @@ def main(args):
     collisions = {i for _, i in cams} & set(sorties.values())
     if collisions:
         raise SystemExit(f"Index utilisé à la fois en entrée et en sortie : {sorted(collisions)}")
+    if args.auto:
+        if not args.port_bras:
+            raise SystemExit("mode auto : port du bras absent (source local.env ou --port-bras ; "
+                             "--manuel pour ne pas piloter le bras)")
+        if processus_bras():
+            raise SystemExit(f"mode auto : {', '.join(processus_bras())} tourne déjà, l'arrêter")
     appliquer_reglages_dossier(args.fonds, dict(cams))
     masqueur = Masqueur.charger(args.fonds)
     calib = Calibration.charger(args.fonds)
@@ -394,23 +700,37 @@ def main(args):
         serveur.server_close()
         raise
     serveur.demarrer()
+    bras = None
+    if args.auto:
+        bras = BrasDistant(["--port", args.port_bras, "--pas-max", str(args.pas_max),
+                            "--duree", str(args.duree), "--modele-echange", args.modele_echange,
+                            "--modele-poubelle", args.modele_poubelle])
+        print(f"[cellule] AUTOMATIQUE : le bras bougera seul (max_relative_target="
+              f"{args.pas_max:g}). ESPACE ou Entrée seul = arrêt")
     cellule = Cellule(serveur.echange, flux, vision, delai_none=args.delai_none,
-                      seuil_encombrement=args.seuil_encombrement)
+                      seuil_encombrement=args.seuil_encombrement, bras=bras,
+                      delai_lancement=args.delai_lancement, tri_auto=not args.sans_tri_auto)
     print(f"[cellule] serveur TCP sur {args.host}:{args.port} | caméras virtuelles : "
           + ", ".join(f"{nom} -> /dev/video{sorties[nom]}" for nom, _ in cams))
-    print("[cellule] touches (+ Entrée) : o v n x q")
+    print("[cellule] touches (+ Entrée) : o v n x r q" + (" h g p" if args.auto else ""))
 
     touches = queue.Queue()
 
     def lire_terminal():
         for ligne in sys.stdin:
-            touches.put(ligne.strip().lower()[:1])
+            t = ligne.strip().lower()[:1] or " "          # Entrée seul = arrêt
+            if t == " " and bras is not None:
+                bras.arreter()                            # sans attendre la boucle
+            touches.put(t)
 
     threading.Thread(target=lire_terminal, daemon=True).start()
     evenements = deque(maxlen=3)
-    quitter_demande, t_rendu, flux_mort = -1e9, 0.0, False
+    quitter_demande, t_rendu, flux_mort, t_ping = -1e9, 0.0, False, 0.0
     try:
         while True:
+            if bras is not None and time.monotonic() - t_ping >= 0.4:
+                t_ping = time.monotonic()
+                bras.ping()
             while not touches.empty():
                 t = touches.get()
                 if t == "q":
@@ -433,6 +753,8 @@ def main(args):
                 flux_mort = True
                 print("[ALERTE] un flux caméra s'est arrêté (voir l'erreur ci-dessus) : relancer "
                       "la cellule quand le Stäubli est hors de la zone")
+                if bras is not None:
+                    cellule.arret_urgence("un flux caméra s'est arrêté")
             if args.sans_apercu:
                 time.sleep(0.03)
                 continue
@@ -440,11 +762,19 @@ def main(args):
                 t_rendu = time.monotonic()
                 cv2.imshow("cellule P-IA", composer(flux, cellule, evenements, args.echelle))
             t = cv2.waitKey(30) & 0xFF
-            if t != 255:
+            if t in (10, 13) and not (bras is not None and bras.en_mouvement):
+                pass                                      # Entrée après une lettre : sans effet
+            elif t in (10, 13, 27, 32):                   # Entrée, Échap, Espace
+                if bras is not None:
+                    bras.arreter()
+                touches.put(" ")
+            elif t != 255:
                 touches.put(chr(t).lower())
     except KeyboardInterrupt:
         pass
     finally:
+        if bras is not None:
+            bras.fermer()                  # avant le flux : le pilote lit les caméras virtuelles
         serveur.arreter()
         flux.arreter()
         if not args.sans_apercu:
@@ -471,6 +801,22 @@ def analyseur():
     ap.add_argument("--echelle", type=float, default=0.7, help="taille de l'aperçu")
     ap.add_argument("--sans-apercu", action="store_true")
     ap.add_argument("--verbeux", action="store_true", help="messages du décodeur JPEG")
+    ap.add_argument("--auto", action="store_true", default=True,
+                    help="(par défaut) la cellule pilote le bras : tout s'enchaîne seul "
+                         "(ESPACE = arrêt)")
+    ap.add_argument("--manuel", dest="auto", action="store_false",
+                    help="le modèle est lancé à la main ; la cellule ne commande pas le bras")
+    ap.add_argument("--port-bras", default=os.environ.get("PORT_FOLLOWER"),
+                    help="port du follower (défaut : $PORT_FOLLOWER)")
+    ap.add_argument("--pas-max", type=float, default=10.0, help="max_relative_target (mode auto)")
+    ap.add_argument("--duree", type=float, default=30.0, help="durée d'un geste en s (mode auto)")
+    ap.add_argument("--sans-tri-auto", action="store_true",
+                    help="ne pas trier seul les pièces non conformes quand rien n'est demandé "
+                         "(touche p à la place)")
+    ap.add_argument("--delai-lancement", type=float, default=3.0,
+                    help="secondes entre cible choisie et départ du bras (mode auto)")
+    ap.add_argument("--modele-echange", default=MODELES["echange"][0])
+    ap.add_argument("--modele-poubelle", default=MODELES["poubelle"][0])
     return ap
 
 

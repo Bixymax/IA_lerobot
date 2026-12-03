@@ -172,13 +172,15 @@ Terminal 1, au choix :
 
 ```bash
 # demandes du Stäubli (ou du faux robot) : voir docs/essai_cellule.md
-python cellule.py --cams side=$SIDE top=$TOP angle45=$ANGLE45
+# ATTENTION : LE BRAS BOUGE SEUL (ESPACE ou Entrée seul = arrêt), bras au repos au lancement
+python cellule.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 --pas-max 45
+# même chose sans piloter le bras (modèle lancé à la main) : ajouter --manuel
 
 # ou flux masqué seul, pour téléopérer et enregistrer
 python flux_masque.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 --forme triangle --apercu
 ```
 
-Terminal 2, LeRobot sur les caméras virtuelles 10, 11 et 12 :
+Terminal 2 (pas avec la cellule automatique), LeRobot sur les caméras virtuelles 10, 11 et 12 :
 
 ```bash
 source local.env
@@ -202,9 +204,10 @@ messages `Corrupt JPEG data` sont masqués par défaut (`--verbeux` les réaffic
 | [`calibration.py`](calibration.py) | Conversion pixels ↔ millimètres pour chaque caméra |
 | [`conformite.py`](conformite.py) | Forme, taille et couleur de chaque pièce, verdict conforme / défaut |
 | [`selection.py`](selection.py) | Choix de la pièce montrée, retrouvée sur les autres caméras |
+| [`bras.py`](bras.py) | Modèles gardés en mémoire, gestes du SO-101 et arrêt |
 | [`flux_masque.py`](flux_masque.py) | Caméras virtuelles masquées pour LeRobot |
 | **Cellule et communication** | |
-| [`cellule.py`](cellule.py) | Demande, flux masqué, mesure et réponse (modèle lancé à la main) |
+| [`cellule.py`](cellule.py) | Demande, flux masqué, modèle, mesure et réponse (automatique ; `--manuel` sinon) |
 | [`mesure_echange.py`](mesure_echange.py) | Position et orientation de la pièce dans la zone d'échange |
 | [`echange_tcp.py`](echange_tcp.py) | Serveur TCP et sécurité de la zone d'échange |
 | **Outils** | |

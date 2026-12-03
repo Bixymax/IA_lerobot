@@ -91,6 +91,13 @@ class Selection:
         with self.verrou:
             self._liberer()
 
+    def rafraichir(self):
+        """Oublie toutes les pièces suivies : détection et choix de la cible repartent de zéro."""
+        with self.verrou:
+            self.pistes = []
+            self.deja_choisies.clear()
+            self._liberer()
+
     def choisir_piece(self, pid):
         """Mode manuel : la pièce n° `pid` devient la cible, quel que soit le verdict du logiciel.
         Renvoie un message (succès ou raison de l'échec)."""

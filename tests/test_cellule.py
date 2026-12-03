@@ -103,7 +103,7 @@ def test_points_du_projet():
     assert r.largeur > 100 and r.hauteur > 100
 
 
-@pytest.mark.parametrize("forme", ["triangle", "etoile", "hexagone"])
+@pytest.mark.parametrize("forme", ["etoile", "hexagone"])
 def test_orientation_et_position(refs_1mm, forme):
     """_polygone : angle 0 = une pointe vers le haut de l'image (+Y), angle positif horaire."""
     v = vision(refs_1mm)
@@ -111,10 +111,24 @@ def test_orientation_et_position(refs_1mm, forme):
     for angle in (0.0, 0.3, 1.0, 2.2, 4.0):
         r = releve(v, forme, images([piece(forme, 70.0, 110.0, angle)]))
         assert r.ok, (forme, angle, r.raison)
-        attendu = (-np.degrees(angle)) % periode
+        attendu = np.degrees(angle) % periode              # RZ horaire
         ecart = (r.rz - attendu + periode / 2) % periode - periode / 2
         assert abs(ecart) < 2.5 and 0 <= r.rz < periode, (forme, angle, r.rz, attendu)
         assert (r.x, r.y) == (pytest.approx(70, abs=1), pytest.approx(110, abs=1))
+
+
+@pytest.mark.parametrize("rz", [0, 37, 119, 121, 200, 241, 359])
+def test_triangle_pointe_distincte(rz):
+    """Isocèle 34 / 34 / 30 mm : RZ (0-360) désigne la pointe entre les deux grands côtés."""
+    h = np.hypot(34, 0) * np.cos(np.arcsin(15 / 34))
+    sommets = np.array([[0, 2 * h / 3], [-15, -h / 3], [15, -h / 3]])        # pointe vers +Y
+    a = np.radians(rz)
+    sommets = sommets @ np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]]) + 60
+    masque = np.zeros((480, 480), np.uint8)
+    cv2.fillPoly(masque, [np.round(sommets * 4).astype(np.int32)], 1)
+    ys, xs = np.nonzero(masque)
+    obtenu = M.orientation("triangle", np.stack([xs, ys], 1) / 4)
+    assert abs((obtenu + rz + 180) % 360 - 180) < 2        # rz tourne en antihoraire, RZ horaire
 
 
 def test_rond_rz_nul(refs_1mm):
@@ -160,8 +174,8 @@ def test_piece_qui_bouge_ou_en_double(refs_1mm):
     v = vision(refs_1mm)
     r = releve(v, "etoile", [_scene([piece("etoile", 40 + 3 * k, 60)], seed=k) for k in range(6)])
     assert not r.ok and "bouge" in r.raison
-    r = releve(v, "triangle", [_scene([piece("triangle", 70, 100, 0.1 * k)], seed=k)
-                               for k in range(6)])
+    r = releve(v, "etoile", [_scene([piece("etoile", 70, 100, 0.1 * k)], seed=k)
+                             for k in range(6)])
     assert not r.ok and "orientation" in r.raison
     r = releve(v, "rond", images([piece("rond", 40, 60), piece("rond", 100, 150)]))
     assert not r.ok and "plusieurs" in r.raison
@@ -247,7 +261,7 @@ def test_cycle_en_deux_etapes(refs_1mm):
     assert champs[:2] == ["GET-Respond", "Etoile"]
     x, y, rz = map(float, champs[2:])
     assert x == pytest.approx(70, abs=1) and y == pytest.approx(110, abs=1)
-    assert rz == pytest.approx((-np.degrees(0.3)) % 72, abs=2.5)
+    assert rz == pytest.approx(np.degrees(0.3) % 72, abs=2.5)
     assert b.echange.photo()["etat"] == E.STAUBLI and b.flux.forme is None
     assert b.cellule.alerte == ""
     b.procs = ["lerobot-teleoperate"]                     # interdit maintenant
@@ -340,3 +354,223 @@ def test_camera_figee(refs_1mm):
         b.t += 0.2
         b.cellule.tick()
     assert b.recu == [] and "figée" in b.cellule.message
+
+
+def test_rafraichir_la_vue(refs_1mm):
+    b = Banc(refs_1mm, [ALIM])
+    b.robot("GET-Query,Etoile")
+    b.tourner(2)
+    anciennes = {p["id"] for p in b.flux.selection.pistes}
+    b.procs = ["lerobot-rollout"]
+    b.cellule.touche("r")                                  # images figées pendant le modèle
+    assert "REFUSÉ" in b.cellule.message
+    assert {p["id"] for p in b.flux.selection.pistes} == anciennes
+    b.procs = []
+    b.cellule.touche("r")
+    assert b.flux.selection.pistes == [] and not b.flux.selection.verrouille
+    b.tourner(2)
+    assert b.flux.forme == "etoile" and b.flux.selection.verrouille
+    assert anciennes.isdisjoint(p["id"] for p in b.flux.selection.pistes)
+    assert b.recu == [] and b.echange.photo()["etat"] == E.PREPARATION
+
+
+# --------------------------------------------------------------------------- #
+# Mode automatique : bras simulé
+# --------------------------------------------------------------------------- #
+class FauxBras:
+    def __init__(self):
+        self.etat, self.ordres, self.ev = "pret", [], []
+
+    en_mouvement = property(lambda self: self.etat == "mouvement")
+    pret = property(lambda self: self.etat == "pret")
+
+    def lancer(self, modele):
+        self.etat = "mouvement"
+        self.ordres.append(modele)
+        return True
+
+    def arreter(self):
+        self.ordres.append("stop")
+        if self.en_mouvement:
+            self.etat = "arrete"
+            self.ev.append(("arret", "demande"))
+
+    def terminer(self):
+        self.ordres.append("finir")
+
+    def repos(self):
+        if self.etat != "arrete":
+            return False
+        self.etat = "pret"
+        self.ordres.append("repos")
+        return True
+
+    def finir(self, modele="echange"):
+        self.etat = "pret"
+        self.ev.append(("fini", modele))
+
+    def lire_evenements(self):
+        ev, self.ev = self.ev, []
+        return ev
+
+
+def banc_auto(refs_, pieces, **options):
+    bras = FauxBras()
+    options.setdefault("tri_auto", False)
+    return Banc(refs_, pieces, bras=bras, delai_lancement=2.0, **options), bras
+
+
+def test_auto_cycle_complet(refs_1mm):
+    b, bras = banc_auto(refs_1mm, [ALIM])
+    b.robot("GET-Query,Etoile")
+    b.tourner(1)
+    assert bras.ordres == []                               # compte à rebours
+    b.tourner(3)
+    assert bras.ordres == ["echange"]
+    b.pieces = [piece("etoile", 70, 110, 0.3)]
+    b.tourner(2)
+    assert b.recu == []                                    # rien pendant le geste
+    bras.finir()
+    b.tourner(5)
+    assert len(b.recu) == 1 and b.recu[0].startswith("GET-Respond,Etoile,"), b.cellule.message
+    b.tourner(5)
+    b.cellule.touche("p")                                  # le Stäubli a la zone : refusé
+    assert bras.ordres == ["echange", "finir"]
+    assert K.composer(b.flux, b.cellule, ["une ligne"]).ndim == 3
+
+
+def test_auto_arret_puis_reprise(refs_1mm):
+    b, bras = banc_auto(refs_1mm, [ALIM])
+    b.robot("GET-Query,Etoile")
+    b.tourner(2)
+    b.cellule.touche(" ")                                  # pendant le compte à rebours
+    b.tourner(8)
+    assert "echange" not in bras.ordres and b.cellule.suspendu
+    b.cellule.touche("g")
+    b.tourner(4)
+    assert bras.ordres[-1] == "echange"
+    b.cellule.touche(" ")                                  # en plein geste
+    b.tourner(8)
+    assert bras.etat == "arrete" and bras.ordres.count("echange") == 1 and b.recu == []
+    b.cellule.touche("g")
+    assert "REFUSÉ" in b.cellule.message
+    b.cellule.touche("v")                                  # bras figé hors repos : rien n'est envoyé
+    assert "REFUSÉ" in b.cellule.message and not b.cellule.mesure_en_cours
+    b.cellule.touche("h")
+    b.tourner(1)
+    assert bras.etat == "pret" and bras.ordres.count("echange") == 1    # attend g
+    b.cellule.touche("g")
+    b.tourner(4)
+    assert bras.ordres.count("echange") == 2
+
+
+def test_auto_deux_essais_puis_plus_rien(refs_1mm):
+    b, bras = banc_auto(refs_1mm, [ALIM])
+    b.robot("GET-Query,Etoile")
+    for _ in range(2):
+        b.tourner(5)
+        bras.finir()                                       # la pièce n'est pas arrivée
+        b.tourner(4)
+    b.tourner(10)
+    assert bras.ordres == ["echange", "echange"] and b.recu == []
+    assert "ALERTE" in " ".join(b.cellule.lire_messages())
+
+
+def test_auto_ne_part_pas_sans_demande_ni_zone_bloquee(refs_1mm):
+    b, bras = banc_auto(refs_1mm, [ALIM])
+    b.tourner(8)
+    assert bras.ordres == []
+    b.robot("GET-Query,Etoile")
+    b.tourner(4)
+    b.echange._bloquer("essai")                            # blocage en plein geste
+    b.tourner(1)
+    assert bras.ordres == ["echange", "stop"] and b.cellule.suspendu
+    b.cellule.touche("h")
+    assert "REFUSÉ" in b.cellule.message
+
+
+def test_auto_camera_figee_arrete_le_bras(refs_1mm):
+    b, bras = banc_auto(refs_1mm, [ALIM])
+    b.robot("GET-Query,Etoile")
+    b.tourner(4)
+    for _ in range(20):
+        b.t += 0.2
+        b.cellule.tick()
+    assert bras.ordres == ["echange", "stop"]
+
+
+def test_auto_tri_poubelle(refs_1mm):
+    b, bras = banc_auto(refs_1mm, [("etoile", "jaune", 100, 200, R, 0.0)])
+    b.tourner(1)
+    b.cellule.touche("p")
+    b.tourner(5)
+    assert bras.ordres == ["poubelle"] and b.flux.forme == "defaut", b.cellule.message
+    bras.finir("poubelle")
+    b.tourner(2)
+    assert b.flux.forme is None and b.recu == []
+
+
+def test_mode_auto_par_defaut():
+    lire = lambda *a: K.analyseur().parse_args(["--cams", "top=0", *a])
+    assert lire().auto and lire("--auto").auto and not lire("--manuel").auto
+
+
+
+def test_depose_termine_le_geste(refs_1mm):
+    b, bras = banc_auto(refs_1mm, [ALIM])
+    b.robot("GET-Query,Etoile")
+    b.tourner(4)
+    assert bras.ordres == ["echange"]
+    for x in (40, 60, 80, 100):                            # pièce encore en mouvement
+        b.pieces = [piece("etoile", x, 110)]
+        b.tourner(0.4)
+    assert "finir" not in bras.ordres
+    b.tourner(3)
+    assert bras.ordres == ["echange", "finir"] and b.recu == []    # une seule fois, rien d'envoyé
+    bras.finir()
+    b.tourner(5)
+    assert len(b.recu) == 1 and b.recu[0].startswith("GET-Respond,Etoile,")
+
+
+DEFAUT = ("etoile", "jaune", 100, 200, R, 0.0)
+
+
+def test_tri_auto_puis_demande_retenue(refs_1mm):
+    bonne = ("etoile", "vert", 180, 320, R, 0.0)
+    b, bras = banc_auto(refs_1mm, [DEFAUT, bonne], tri_auto=True)
+    b.tourner(8)
+    assert bras.ordres == ["poubelle"], b.cellule.lire_messages()
+    assert "EN MOUVEMENT" in b.cellule.consigne()          # visible même sans demande
+    b.robot("GET-Query,Etoile")                            # demande pendant le tri
+    b.tourner(2)
+    assert bras.ordres == ["poubelle"] and b.flux.forme == "defaut" and b.recu == []
+    assert "retenue" in b.cellule.consigne()
+    b.pieces = [bonne]
+    bras.finir("poubelle")
+    b.tourner(8)
+    assert bras.ordres == ["poubelle", "echange"] and b.flux.forme == "etoile"
+
+
+def test_tri_auto_deux_essais_au_plus(refs_1mm):
+    b, bras = banc_auto(refs_1mm, [DEFAUT], tri_auto=True)
+    for _ in range(2):
+        b.tourner(9)
+        bras.finir("poubelle")                             # la pièce n'a pas bougé
+    b.tourner(25)
+    assert bras.ordres == ["poubelle", "poubelle"]
+    assert "ALERTE tri" in " ".join(b.cellule.lire_messages())
+
+
+def test_tri_auto_seulement_si_defaut_et_rien_ne_bouge(refs_1mm):
+    b, bras = banc_auto(refs_1mm, [("etoile", "vert", 100, 200, R, 0.0)], tri_auto=True)
+    b.tourner(10)
+    assert bras.ordres == []                               # pièce conforme
+    b.echange._bloquer("essai")
+    b.pieces = [DEFAUT]
+    b.tourner(10)
+    assert bras.ordres == []                               # cellule bloquée
+    b.cellule.touche("o")
+    for k in range(20):                                    # quelque chose bouge dans l'alimentation
+        b.pieces = [DEFAUT, ("rond", "jaune", 60 + 30 * (k % 3), 380, R, 0.0)]
+        b.tourner(0.4)
+    assert bras.ordres == []

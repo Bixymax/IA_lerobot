@@ -107,8 +107,9 @@ lerobot-record --robot.type=so101_follower --robot.port=$PORT_FOLLOWER --robot.i
 
 ## Tester le modèle « zone d'échange »
 
-Le modèle ne fonctionne qu'avec les caméras masquées : `cellule.py` (demande du Stäubli, voir
-`essai_cellule.md`) ou `flux_masque.py` doit tourner dans le terminal 1.
+Le modèle ne fonctionne qu'avec les caméras masquées : `cellule.py --manuel` (demande du Stäubli, voir
+`essai_cellule.md`) ou `flux_masque.py` doit tourner dans le terminal 1. Sans `--manuel`, la cellule
+lance elle-même le modèle.
 
 Terminal 2, **bras au repos** (il y revient à la fin) :
 

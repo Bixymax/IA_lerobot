@@ -26,7 +26,7 @@ Terminal 1 : `o` (zone libre), puis `v` (coordonnées) ou `x` (NONE).
 ```bash
 # terminal 1 (remplace flux_masque.py, qui ne doit pas tourner en même temps)
 source local.env
-python cellule.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 \
+python cellule.py --manuel --cams side=$SIDE top=$TOP angle45=$ANGLE45 \
     --hauteur-camera <mm> --epaisseur <mm>
 # terminal 3
 python scripts/faux_staubli.py
@@ -47,9 +47,41 @@ python scripts/faux_staubli.py
 | `v` | mesurer et envoyer les coordonnées |
 | `n` | nouvelle cible (second essai) |
 | `x` | répondre `NONE` |
+| `r` | rafraîchir la vue : détection et cible refaites de zéro (refusé pendant le modèle) |
 | `q` | quitter |
 
 À noter pour chaque essai : forme, pièce prise (oui/non), pièce dans la zone (oui/non), écart X/Y.
+
+### Mode automatique (par défaut ; `--manuel` pour le désactiver)
+
+Bras **au repos** au lancement (cette position sert de repos), aucun `lerobot-*` en cours.
+
+```bash
+python cellule.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 \
+    --hauteur-camera <mm> --epaisseur <mm> --pas-max 45
+```
+
+Les deux modèles restent chargés (`bras.py`). Après `o`, chaque demande s'enchaîne seule : cible,
+compte à rebours de 3 s, modèle, retour au repos, mesure, envoi. Le geste s'arrête dès que la pièce
+demandée est immobile dans la zone et que le bras en est sorti (au plus tard après 30 s). Second essai automatique ; ensuite
+l'opérateur décide. **Les coordonnées partent sans validation** : mouvement du Stäubli désactivé
+tant que X / Y n'ont pas été contrôlés.
+
+| Touche | Effet |
+|---|---|
+| ESPACE (fenêtre) ou Entrée seul (terminal) | arrêt : le bras se fige, couple maintenu |
+| `h` | retour lent au repos (vérifier d'abord que le passage est libre) |
+| `g` | reprendre l'automatique |
+| `p` | avec `--sans-tri-auto` : trier une pièce défectueuse vers la poubelle |
+
+**Tri automatique** : sans demande en cours, une pièce non conforme de l'alimentation est portée à la
+poubelle (compte à rebours de 3 s, rien ne bougeant dans la zone ; deux essais au plus par pièce).
+Une demande reçue pendant un tri est retenue et lancée au retour au repos. `--sans-tri-auto` pour
+désactiver.
+
+L'arrêt est logiciel : **l'arrêt d'urgence reste la coupure de l'alimentation**. Le bras s'arrête
+aussi si la cellule ne répond plus (2 s), si l'image de `top` se fige ou si la cellule se bloque.
+Quitter avec le bras hors repos laisse le couple : le soutenir avant de couper l'alimentation.
 
 ### 3. Liaison RJ45 avec le Stäubli
 

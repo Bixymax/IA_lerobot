@@ -5,9 +5,11 @@ dans le repère fEchange et orientation RZ, à envoyer au Stäubli (voir docs/pr
 Repère fEchange (rectangle bleu de la nappe, tel que vu par `top`) :
   origine = coin BAS GAUCHE (côté SO-101) ; X vers la droite ; Y vers le haut de l'image ;
   Z vers le plafond (repère direct). Unité : mm.
-RZ : degrés, sens antihoraire vu de dessus ; 0 = une pointe de la pièce vers +Y. Une forme
-régulière se superpose à elle-même : RZ est donné entre 0 et 120 (triangle), 72 (étoile),
-60 (hexagone) ; toujours 0 pour le rond.
+RZ : degrés, sens HORAIRE vu de dessus (convention demandée par P-Robo) ; 0 = une pointe de la pièce vers +Y. Une forme
+régulière se superpose à elle-même : RZ est donné entre 0 et 72 (étoile), 60 (hexagone) ;
+toujours 0 pour le rond. Le triangle n'est PAS régulier (isocèle : deux côtés d'environ 34 mm, un
+de 30 mm) : RZ entre 0 et 360 est la direction de SA pointe distincte, celle où se rejoignent les
+deux grands côtés ; 0 = cette pointe vers +Y.
 
 Correction de hauteur (facultative) : la calibration vaut au niveau de la table, or `top` voit le
 DESSUS des pièces, décalé vers l'extérieur de l'image. Avec la hauteur de la caméra et
@@ -22,8 +24,12 @@ import numpy as np
 from conformite import COULEUR_ATTENDUE, distances_forme, juger, mesurer, segmenter
 from masquage import SEUIL_DIFF
 
-# nombre de répétitions de la forme sur un tour
+# nombre de répétitions du contour sur un tour (le triangle : voir pointe_triangle)
 SYMETRIE = {"triangle": 3, "etoile": 5, "hexagone": 6}
+# plage de RZ (degrés) ; le rond n'a pas d'orientation
+PERIODE = {"triangle": 360.0, "etoile": 72.0, "hexagone": 60.0}
+# allongement minimal (rapport des moments d'ordre 2) pour reconnaître la pointe du triangle
+ALLONGEMENT_MIN = 1.08
 DIAMETRE_MAX = 45.0          # mm : au-delà, la tache n'est pas une pièce (bras, câbles collés)
 
 
@@ -81,8 +87,24 @@ def orientation(forme, points_echange):
         return 0.0
     p = np.asarray(points_echange, float)
     p = p - p.mean(axis=0)
-    moment = np.sum((p[:, 0] + 1j * p[:, 1]) ** n)
-    return float((np.degrees(np.angle(moment)) / n - 90) % (360 / n))
+    z = p[:, 0] + 1j * p[:, 1]
+    antihoraire = float((np.degrees(np.angle(np.sum(z ** n))) / n - 90) % (360 / n))
+    if forme == "triangle":
+        antihoraire = pointe_triangle(z, antihoraire)[0]
+    return float(-antihoraire % PERIODE[forme])       # RZ envoyé : positif en sens horaire
+
+
+def pointe_triangle(z, rz_mod_120):
+    """(angle ANTIHORAIRE 0-360 de la pointe distincte, allongement). La surface est allongée dans la direction
+    de la pointe où se rejoignent les deux grands côtés : des trois pointes, on prend celle qui
+    est la plus proche de ce grand axe."""
+    m2, taille = np.sum(z ** 2), np.sum(np.abs(z) ** 2)
+    axe = np.angle(m2) / 2
+    allongement = float((taille + abs(m2)) / max(taille - abs(m2), 1e-9))
+    candidats = (rz_mod_120 + np.array([0.0, 120.0, 240.0])) % 360
+    # vers l'axe (à 180° près), la pointe la mieux alignée ; les autres en sont à 60°
+    meilleur = candidats[np.argmax(np.cos(2 * (np.radians(candidats + 90) - axe)))]
+    return float(meilleur), allongement
 
 
 @dataclass
@@ -113,6 +135,20 @@ class VisionEchange:
         pied = self.calib.vers_table(self.camera, [(w / 2, h / 2)], taille_image)[0]
         return pied + (points_table - pied) * self.rapport
 
+    def _dessus(self, plein, origine, taille_image):
+        """Retire la face latérale visible (la caméra voit le côté des pièces loin de sa
+        verticale) : face du dessus = silhouette ∩ silhouette décalée vers l'extérieur."""
+        if self.rapport == 1.0:
+            return plein
+        ys, xs = np.nonzero(plein)
+        centre = np.array([xs.mean(), ys.mean()]) + origine
+        dx, dy = (centre - np.array(taille_image) / 2) * (1 / self.rapport - 1)
+        grand = np.pad((plein > 0).astype(np.uint8), 12)
+        decale = cv2.warpAffine(grand, np.float32([[1, 0, dx], [0, 1, dy]]), grand.shape[::-1],
+                                flags=cv2.INTER_NEAREST)
+        haut = (grand & decale)[12:-12, 12:-12]
+        return haut if haut.sum() >= 0.5 * (plein > 0).sum() else plein
+
     def observer(self, frame):
         taille = (frame.shape[1], frame.shape[0])
         pieces, couvert = [], np.zeros(frame.shape[:2], np.uint8)
@@ -129,6 +165,8 @@ class VisionEchange:
             if not self.repere.contient(centre):
                 continue
             v = juger(m, self.refs)
+            if v["forme"] == "triangle":           # la face latérale fausserait la pointe
+                ys, xs = np.nonzero(self._dessus(plein, (ox, oy), taille))
             contour = self.calib.vers_table(self.camera, np.stack([xs + ox, ys + oy], 1), taille)
             pieces.append({"forme": v["forme"], "couleur": v["couleur"], "conforme": v["conforme"],
                            "raisons": v["raisons"], "ambigue": v["forme_ambigue"],
@@ -217,9 +255,16 @@ class Releve:
         if dispersion > self.ecart_position:
             return Resultat(False, f"la pièce bouge ou la mesure varie ({dispersion:.1f} mm)")
         rz = 0.0
-        n = SYMETRIE.get(self.forme)
-        if n:
-            periode = 360 / n
+        periode = PERIODE.get(self.forme)
+        if periode:
+            n = 360 / periode
+            if self.forme == "triangle":
+                formes = [p["points"] - p["points"].mean(axis=0) for p in pieces]
+                allongement = float(np.median([pointe_triangle(f[:, 0] + 1j * f[:, 1], 0)[1]
+                                               for f in formes]))
+                if allongement < ALLONGEMENT_MIN:
+                    return Resultat(False, f"pointe du triangle indistincte (allongement "
+                                           f"{allongement:.2f}) : pièce mal vue")
             angles = np.array([orientation(self.forme, p["points"]) for p in pieces])
             # moyenne circulaire sur la période de la forme (59° et 1° sont voisins pour l'hexagone)
             moyenne = np.angle(np.mean(np.exp(1j * np.radians(angles * n)))) / n

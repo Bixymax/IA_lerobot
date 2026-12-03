@@ -204,6 +204,17 @@ class FluxMasque:
                     e["t_det"] = -1e9
             print(f"[flux] nouvelle cible ({self.forme or 'aucune'})")
 
+    def rafraichir(self):
+        """Repart de zéro avec la même forme : pièces oubliées, nouvelle détection immédiate."""
+        if self.selection is None:
+            return
+        self.selection.rafraichir()
+        with self.verrou:
+            self._generation += 1
+            for e in self.etat.values():
+                e["t_det"] = -1e9
+        print("[flux] vue rafraîchie")
+
     def choisir_piece(self, pid):
         """Mode manuel : montre la pièce n° pid (numéros : commande l), sans jugement du logiciel."""
         if self.selection is None:

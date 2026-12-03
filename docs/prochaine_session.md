@@ -1,5 +1,68 @@
 # Prochaine session au local robot : état et reprise
 
+## Plan pour la prochaine séance (au local) : tester les deux modèles
+
+**À la maison, avant de venir**
+- [ ] **Réparer le pilote NVIDIA** (sans GPU : 2,4 Hz, modèle inutilisable). Avec Internet :
+      ```bash
+      sudo apt update
+      sudo apt install linux-modules-nvidia-595-open-generic-hwe-26.04
+      sudo reboot
+      nvidia-smi
+      ~/miniconda3/envs/lerobot/bin/python -c "import torch; print(torch.cuda.is_available())"
+      ```
+      Attendu : la RTX 3050 Ti, puis `True`. La commande met aussi à jour le pilote et retire le module
+      de l'ancien noyau 7.0.0-34.
+- [ ] Entraînement « poubelle » terminé, puis les deux modèles dans le cache du PC :
+      `hf download Bixymax/act_so101_masque_echange_toutes_formes` et
+      `hf download Bixymax/act_so101_masque_poubelle_complet`
+- [ ] Révoquer le jeton HF collé dans le chat le 26 (et celui du 23)
+
+**Au local, dans l'ordre**
+1. [ ] `nvidia-smi` répond ; `conda activate lerobot` seul ; `./setup_local.sh` ; `local.env` à jour ;
+       `source local.env`
+2. [ ] Caméras placées comme à l'entraînement (`masquage.py voir`) ; pieds et câbles scotchés, surtout
+       `side` (déplacée le 26)
+3. [ ] **`top` doit être gris, pas rose** (voir « Séance du 2026-11-26 »), à contrôler avant le fond puis
+       à chaque lancement du flux
+4. [ ] Réglages, fond, calibration (coins bleus sur `top`), références ×4 (checklist C à F)
+5. [ ] Modèle « échange » : flux (terminal 1), puis, bras au repos et main près de l'alimentation :
+       ```bash
+       python flux_masque.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 --forme triangle --detection-hz 3
+       ./scripts/rollout_echange.sh --robot.max_relative_target=45
+       ```
+       Aucun avertissement « Control loop is running slower » persistant.
+6. [ ] Modèle « poubelle » : flux avec `--forme defaut`, puis :
+       ```bash
+       MODELE=Bixymax/act_so101_masque_poubelle_complet ./scripts/rollout_echange.sh --task="Prendre la pièce défectueuse visible et la mettre dans la zone poubelle" --robot.max_relative_target=45
+       ```
+       (modèle copié sur le PC : `MODELE=/chemin/vers/pretrained_model`)
+7. [ ] Noter par essai : modèle, forme, défaut, position, prise (oui/non), dépôt dans la zone (oui/non).
+       Viser au moins 10 essais par modèle.
+8. [ ] Si « échange » marche : cellule avec le faux Stäubli (`docs/essai_cellule.md`), écart X / Y / RZ.
+       Mesurer avant : rectangle bleu, hauteur de l'objectif de `top`, épaisseur des pièces
+9. [ ] Si P-Robo est disponible : questions de `docs/protocole_tcp.md` §7, puis liaison RJ45
+
+**À décider** : inscrire 45 dans `scripts/rollout_echange.sh` (il contient encore 10) après un essai
+réussi.
+
+## Séance du 2026-11-26 (résumé)
+
+**Fait**
+- Fond, calibration et références ×4 (30 échantillons par forme) refaits vers 13 h. `side` déplacée
+  vers 15 h : son fond et sa calibration refaits à 15 h 10. Sauvegarde : `~/sauvegardes_pia/fonds_2026-11-26`.
+- Dataset « poubelle » : 186 épisodes ajoutés, fusionnés avec les 47 du 16 dans
+  **`Bixymax/so101_masque_poubelle_complet`** (233 épisodes, 91 097 images, sur le Hub, tailles de
+  fichiers vérifiées). Anciens datasets poubelle supprimés (Hub et PC).
+- Commande d'entraînement donnée pour les GPU de l'école : résultat à vérifier.
+
+**Problèmes**
+- **Modèle « échange » pas testé** : 2,4 Hz. Noyau 7.0.0-43, module NVIDIA resté en 7.0.0-34,
+  `torch.cuda` False. Contournement sans installation : démarrer sur 7.0.0-34 (menu GRUB).
+- **`top` donne deux rendus aux mêmes réglages** : gris (comme à l'entraînement) ou rose et clair.
+  Cause non trouvée. `masquage.py` ne règle pas le gain (mis à 0 pendant les essais, il lisait 217).
+  Le fond de 13 h était rose ; les images contrôlées de la série de 100 épisodes sont grises.
+
 ## Travail à la maison du 2026-11-25 (communication avec le Stäubli, non essayé sur matériel)
 
 - Nouveau : `echange_tcp.py` réécrit selon le PDF de P-Robo, `mesure_echange.py`, `cellule.py`,
