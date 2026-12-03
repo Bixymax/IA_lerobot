@@ -4,7 +4,7 @@ Objectif : 2 datasets distincts, enregistrés **via le flux masqué**, une pièc
 - `…_echange` : pièce conforme → zone d'échange ;
 - `…_poubelle` : pièce défectueuse → zone poubelle.
 
-Cases à cocher dans l'ordre. Chaque étape a un critère de réussite. L'état de la dernière séance
+Commandes à copier, dans l'ordre : `docs/demarrage.md`. Cases à cocher dans l'ordre. Chaque étape a un critère de réussite. L'état de la dernière séance
 et ce qui reste à faire sont dans `docs/prochaine_session.md`.
 
 Nappe : **rouge = alimentation** (pièces de départ), **vert = déchet** (poubelle, non conformes),

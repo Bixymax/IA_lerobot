@@ -257,6 +257,7 @@ Commandes installées par `pip install -e .` : `pia-masquage`, `pia-calibration`
 | Document | Pour quoi faire |
 |---|---|
 | [Architecture](docs/architecture.md) | Briques du système et décisions justifiées |
+| [Démarrage d'une séance](docs/demarrage.md) | **Commandes dans l'ordre à l'arrivée en classe** (caméras, fond, calibration, références) |
 | [Manuel](docs/manuel.md) | Commandes LeRobot : calibration, téléopération, enregistrement, test |
 | [Checklist d'enregistrement](docs/checklist_enregistrement.md) | Mise en route avant une séance d'enregistrement |
 | [Flux masqué](docs/flux_masque.md) | Caméras virtuelles et dépannage |
