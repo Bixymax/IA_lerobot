@@ -39,6 +39,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+import affichage as aff
+
 
 @contextmanager
 def stderr_silencieux():
@@ -57,6 +59,14 @@ def stderr_silencieux():
         os.dup2(sauve, 2)
         os.close(sauve)
         os.close(poubelle)
+
+
+def executer(fonction, args):
+    """fonction(args), messages du décodeur JPEG masqués sauf si args.verbeux."""
+    if getattr(args, "verbeux", False):
+        return fonction(args)
+    with stderr_silencieux():
+        return fonction(args)
 
 # Pièces vives (saturées) ; sert aux diagnostics de capture.
 HSV_BAS = (0, 90, 70)
@@ -228,23 +238,29 @@ def _boucle_reglages(caps, bornes, derniers, indices, sauvegarder):
                 derniers[nom] = (e, b)
             ok, frame = cap.read()
             if ok:
-                # Carré central (à placer sur du papier blanc) : viser B ≈ G ≈ R et max < 240
-                h, w = frame.shape[:2]
-                x1, y1, x2, y2 = int(w * 0.45), int(h * 0.45), int(w * 0.55), int(h * 0.55)
-                bgr = frame[y1:y2, x1:x2].reshape(-1, 3).mean(axis=0)
-                cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 0, 255), 1)
-                cv2.putText(frame, f"carre central B={bgr[0]:.0f} G={bgr[1]:.0f} R={bgr[2]:.0f}",
-                            (10, 85), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
-                cv2.putText(frame, f"{nom}  expo={e}  balance={b}K", (10, 25),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
-                cv2.putText(frame, "s = sauver   q = sauver + quitter", (10, 55),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
-                cv2.imshow(win, frame)
-        touche = cv2.waitKey(30) & 0xFF
-        if touche == ord("s"):
+                cv2.imshow(win, vue_reglages(nom, frame, e, b))
+        touche = aff.lire_touche(30)
+        if touche == "s":
             sauvegarder()
-        elif touche == ord("q"):
+        elif touche == "q":
             return
+
+
+def vue_reglages(nom, frame, exposition, balance):
+    """Image + carré central (à placer sur du papier blanc) : viser B ≈ G ≈ R, max < 240."""
+    img = frame.copy()
+    h, w = img.shape[:2]
+    x1, y1, x2, y2 = int(w * 0.45), int(h * 0.45), int(w * 0.55), int(h * 0.55)
+    bgr = frame[y1:y2, x1:x2].reshape(-1, 3).mean(axis=0)
+    neutre = bgr.max() - bgr.min() <= 12 and bgr.max() < 240
+    couleur = aff.VERT if neutre else aff.ORANGE
+    cv2.rectangle(img, (x1, y1), (x2, y2), couleur, 2)
+    etat = "blanc neutre" if neutre else ("SATURE" if bgr.max() >= 240 else "dominante de couleur")
+    return aff.fenetre(
+        [img], f"reglages {nom}", couleur,
+        [(f"exposition {exposition}   balance {balance} K", None),
+         (f"carre central  B={bgr[0]:.0f}  G={bgr[1]:.0f}  R={bgr[2]:.0f}  : {etat}", couleur)],
+        "[s] sauver   [q] sauver et quitter   (carre sur du papier blanc : B = G = R, < 240)")
 
 
 # --------------------------------------------------------------------------- #
@@ -594,23 +610,23 @@ def commande_voir(args):
     print("Une colonne par caméra : haut = image brute, bas = pièces effacées. "
           "'q' (fenêtre au premier plan) pour quitter.")
     while True:
-        colonnes = []
+        brutes, effacees = [], []
         for nom, cap in caps.items():
             ok, frame = cap.read()
             if not ok:
-                frame = np.zeros((HAUTEUR, LARGEUR, 3), np.uint8)
+                brutes.append(aff.vue_vide(f"{nom} : pas d'image"))
+                effacees.append(aff.vue_vide())
+                continue
             h, w = frame.shape[:2]
             # Toute l'image est considérée comme "non ciblée" : sert à vérifier le masquage.
-            efface = masqueur.effacer(nom, frame, [(0, 0, w, h)])
-            brut = frame.copy()
-            cv2.putText(brut, nom, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
-            colonnes.append(np.vstack([brut, efface]))   # haut = brut, bas = effacé
-        grille = np.hstack(colonnes)
-        if args.echelle != 1.0:
-            grille = cv2.resize(grille, None, fx=args.echelle, fy=args.echelle,
-                                interpolation=cv2.INTER_AREA)
-        cv2.imshow("masquage (haut = brut, bas = efface)", grille)
-        if cv2.waitKey(1) & 0xFF == ord("q"):
+            effacees.append(aff.nommer_vue(masqueur.effacer(nom, frame, [(0, 0, w, h)]),
+                                           nom, "pieces effacees", aff.VERT))
+            brutes.append(aff.nommer_vue(frame.copy(), nom, "brute"))
+        cv2.imshow("masquage", aff.fenetre(
+            brutes + effacees, "masquage : controle", aff.BLANC,
+            ["haut : images brutes   bas : toutes les pieces effacees (pas le bras)"],
+            "[q] quitter", colonnes=len(caps), echelle=args.echelle))
+        if aff.lire_touche(1) == "q":
             break
     for cap in caps.values():
         cap.release()
@@ -648,8 +664,4 @@ if __name__ == "__main__":
     m.set_defaults(fn=commande_migrer)
 
     a = ap.parse_args()
-    if a.verbeux:
-        a.fn(a)
-    else:
-        with stderr_silencieux():
-            a.fn(a)
+    executer(a.fn, a)

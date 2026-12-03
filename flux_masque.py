@@ -32,14 +32,23 @@ import time
 import cv2
 import numpy as np
 
+import affichage as aff
 from calibration import Calibration
 from conformite import FORMES as NOMS_FORMES
 from conformite import References
 from masquage import (FPS, HAUTEUR, LARGEUR, Masqueur, appliquer_reglages_dossier,
-                      choisir_cible, ouvrir_camera, parse_cams, stderr_silencieux)
+                      choisir_cible, executer, ouvrir_camera, parse_cams)
 from selection import Selection
 
 FORMES = {"t": "triangle", "r": "rond", "h": "hexagone", "e": "etoile", "d": "defaut"}
+SORTIES_DEFAUT = ["side=10", "top=11", "angle45=12"]
+
+
+def verifier_sorties(cams, sorties):
+    """Arrête si un index sert à la fois de vraie caméra et de caméra virtuelle."""
+    collisions = {i for _, i in cams} & set(sorties.values())
+    if collisions:
+        raise SystemExit(f"Index utilisé à la fois en entrée et en sortie : {sorted(collisions)}")
 
 
 # --------------------------------------------------------------------------- #
@@ -184,13 +193,17 @@ class FluxMasque:
                      for nom, _ in cams}
 
     # ---- commandes (thread-safe) -------------------------------------------
+    def _invalider(self):
+        """(verrou tenu) Détections en cours périmées, nouvelle détection à l'image suivante."""
+        self._generation += 1
+        for e in self.etat.values():
+            e["t_det"] = -1e9
+
     def choisir_forme(self, forme):
         """forme : "triangle", "rond", "hexagone", "etoile", "defaut" (avec selection) ou None."""
         with self.verrou:
             self._forme = forme
-            self._generation += 1
-            for e in self.etat.values():
-                e["t_det"] = -1e9          # nouvelle forme : on redétecte tout de suite
+            self._invalider()
         if self.selection is not None:
             self.selection.definir(forme)
         print(f"[flux] pièce visible : {forme or 'aucune'}")
@@ -199,9 +212,7 @@ class FluxMasque:
         if self.selection is not None:
             self.selection.nouvelle_cible()
             with self.verrou:
-                self._generation += 1
-                for e in self.etat.values():
-                    e["t_det"] = -1e9
+                self._invalider()
             print(f"[flux] nouvelle cible ({self.forme or 'aucune'})")
 
     def rafraichir(self):
@@ -210,9 +221,7 @@ class FluxMasque:
             return
         self.selection.rafraichir()
         with self.verrou:
-            self._generation += 1
-            for e in self.etat.values():
-                e["t_det"] = -1e9
+            self._invalider()
         print("[flux] vue rafraîchie")
 
     def choisir_piece(self, pid):
@@ -222,9 +231,7 @@ class FluxMasque:
             return
         with self.verrou:
             self._forme = "manuel"
-            self._generation += 1
-            for e in self.etat.values():
-                e["t_det"] = -1e9
+            self._invalider()
         print(f"[flux] {self.selection.choisir_piece(pid)}")
 
     def lister_pieces(self):
@@ -387,7 +394,12 @@ class FluxMasque:
             f.join(timeout=2)
 
     def vivant(self):
+        """Au moins une caméra tourne encore."""
         return any(f.is_alive() for f in self._fils)
+
+    def complet(self):
+        """Toutes les caméras tournent encore."""
+        return all(f.is_alive() for f in self._fils)
 
 
 # --------------------------------------------------------------------------- #
@@ -432,50 +444,59 @@ def _lire_terminal(flux, stop):
             return
 
 
+ROLES = {"cible": aff.VERT, "effacee": aff.ORANGE, "visible": aff.GRIS}
+
+
+def _vue(flux, nom, diagnostic):
+    """Image publiée pour une caméra, avec (diagnostic) les pièces vues : vert = montrée,
+    orange = effacée, gris = laissée visible (apparue après le choix de la cible)."""
+    e = flux.etat[nom]
+    if e["image"] is None:
+        return aff.vue_vide(f"{nom} : pas d'image")
+    img = e["image"].copy()
+    if diagnostic and not flux.brut:
+        if "consigne" in e:
+            boites = [(a["boite"], a["texte"], ROLES[a["role"]]) for a in e["consigne"]["annotations"]]
+        else:
+            cible_id = e["cible"]["id"] if e["cible"] is not None else None
+            boites = [(d["boite"], d["forme"] if d.get("teinte") is None
+                       else f"{d['forme']} h={d['teinte']:.0f}",
+                       aff.VERT if d["id"] == cible_id else aff.ORANGE) for d in e["detections"]]
+        for (x1, y1, x2, y2), texte, couleur in boites:
+            cv2.rectangle(img, (x1, y1), (x2, y2), couleur, 1)
+            aff.etiquette(img, texte, (x1, max(y1 - 6, 14)), couleur, 0.4)
+    if flux.brut:
+        return aff.cadre(aff.nommer_vue(img, nom, "BRUT", aff.ORANGE), aff.ORANGE)
+    if flux.forme and e["cible"] is None:
+        return aff.cadre(aff.nommer_vue(img, nom, "cible introuvable", aff.ROUGE), aff.ROUGE)
+    return aff.nommer_vue(img, nom, f"{e['ms']:.0f} ms", aff.VERT if flux.forme else aff.GRIS)
+
+
+def composer_apercu(flux, echelle=1.0, diagnostic=False):
+    """Fenêtre d'aperçu : état du flux et caméras telles que les voit le robot."""
+    if flux.brut:
+        titre, couleur = "flux BRUT : pieces non effacees", aff.ORANGE
+    elif flux.forme:
+        titre, couleur = f"flux masque : piece visible = {flux.forme}", aff.VERT
+    else:
+        titre, couleur = "flux masque : aucune piece visible", aff.GRIS
+    return aff.fenetre(
+        [_vue(flux, nom, diagnostic) for nom, _ in flux.cams], titre, couleur,
+        ["ce que voit le robot (cameras virtuelles)"],
+        "[t r h e] forme   [d] defaut   [n] nouvelle cible   [l] liste   [a] aucune   "
+        "[b/m] brut/masque   [q] quitter", echelle=echelle)
+
+
 def _apercu(flux, echelle, diagnostic=False):
-    colonnes = []
-    for nom, _ in flux.cams:
-        e = flux.etat[nom]
-        img = e["image"] if e["image"] is not None else np.zeros((HAUTEUR, LARGEUR, 3), np.uint8)
-        img = img.copy()
-        if diagnostic and not flux.brut and "consigne" in e:
-            # vert = cible (montrée), orange = effacée, gris = laissée visible (apparue après le choix)
-            roles = {"cible": (0, 200, 0), "effacee": (0, 140, 255), "visible": (160, 160, 160)}
-            for a in e["consigne"]["annotations"]:
-                x1, y1, x2, y2 = a["boite"]
-                cv2.rectangle(img, (x1, y1), (x2, y2), roles[a["role"]], 1)
-                cv2.putText(img, a["texte"], (x1, max(y1 - 4, 12)), cv2.FONT_HERSHEY_SIMPLEX,
-                            0.4, roles[a["role"]], 1)
-        elif diagnostic and not flux.brut:
-            # boîtes de ce que le détecteur a vu : vert = cible (montrée), orange = effacée
-            for d in e["detections"]:
-                x1, y1, x2, y2 = d["boite"]
-                cible = e["cible"] is not None and d["id"] == e["cible"]["id"]
-                couleur = (0, 200, 0) if cible else (0, 140, 255)
-                cv2.rectangle(img, (x1, y1), (x2, y2), couleur, 1)
-                h = d.get("teinte")
-                cv2.putText(img, f"{d['forme']} h={h:.0f}" if h is not None else d["forme"],
-                            (x1, max(y1 - 4, 12)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, couleur, 1)
-        etat = "BRUT" if flux.brut else f"forme: {flux.forme or 'aucune'}"
-        if not flux.brut and flux.forme and e["cible"] is None:
-            etat += " INDISPONIBLE"
-        cv2.putText(img, f"{nom} | {etat} | {e['ms']:.0f} ms", (10, 25),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
-        colonnes.append(img)
-    grille = np.hstack(colonnes)
-    if echelle != 1.0:
-        grille = cv2.resize(grille, None, fx=echelle, fy=echelle, interpolation=cv2.INTER_AREA)
-    cv2.imshow("flux masque (ce que voit le robot)", grille)
-    touche = cv2.waitKey(30) & 0xFF
-    return appliquer_commande(flux, chr(touche)) if touche != 255 else True
+    cv2.imshow("flux masque", composer_apercu(flux, echelle, diagnostic))
+    touche = aff.lire_touche(30)
+    return appliquer_commande(flux, touche) if touche else True
 
 
 def main(args):
     cams = parse_cams(args.cams)
     sorties = dict(parse_cams(args.sorties))
-    collisions = {i for _, i in cams} & set(sorties.values())
-    if collisions:
-        raise SystemExit(f"Index utilisé à la fois en entrée et en sortie : {sorted(collisions)}")
+    verifier_sorties(cams, sorties)
     appliquer_reglages_dossier(args.fonds, dict(cams))
     masqueur = Masqueur.charger(args.fonds)
     forme = None if args.forme == "aucune" else args.forme
@@ -542,7 +563,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cams", nargs="+", required=True,
                     help="VRAIES caméras, nom=index (ex. side=2 top=4 angle45=6)")
-    ap.add_argument("--sorties", nargs="+", default=["side=10", "top=11", "angle45=12"],
+    ap.add_argument("--sorties", nargs="+", default=SORTIES_DEFAUT,
                     help="caméras VIRTUELLES, nom=index (défaut : side=10 top=11 angle45=12)")
     ap.add_argument("--fonds", default="fonds/")
     ap.add_argument("--forme", default="triangle",
@@ -562,9 +583,4 @@ if __name__ == "__main__":
                          "orange = effacée, vert = montrée")
     ap.add_argument("--echelle", type=float, default=0.6)
     ap.add_argument("--verbeux", action="store_true", help="afficher les messages du décodeur JPEG")
-    a = ap.parse_args()
-    if a.verbeux:
-        main(a)
-    else:
-        with stderr_silencieux():
-            main(a)
+    executer(main, ap.parse_args())

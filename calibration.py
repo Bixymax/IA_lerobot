@@ -33,8 +33,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from masquage import (HAUTEUR, LARGEUR, appliquer_reglages_dossier, ouvrir_camera, parse_cams,
-                      stderr_silencieux)
+import affichage as aff
+from masquage import (HAUTEUR, LARGEUR, appliquer_reglages_dossier, executer, ouvrir_camera,
+                      parse_cams)
 
 POINTS_FICHIER = "points_table.json"
 CALIB_FICHIER = "calibration.json"
@@ -198,7 +199,8 @@ def _cliquer_camera(nom, cap, points, echelle):
     win = f"calibration {nom}"
 
     def souris(evt, x, y, *_):
-        if evt == cv2.EVENT_LBUTTONDOWN:
+        y -= etat.get("haut_bandeau", 0)          # le bandeau est au-dessus de l'image
+        if evt == cv2.EVENT_LBUTTONDOWN and y >= 0:
             etat["clic"] = (x / echelle, y / echelle)
 
     cv2.namedWindow(win)
@@ -214,27 +216,34 @@ def _cliquer_camera(nom, cap, points, echelle):
         img = cv2.resize(frame, None, fx=echelle, fy=echelle, interpolation=cv2.INTER_LINEAR)
         for p, (x, y) in clics.items():
             c = (int(x * echelle), int(y * echelle))
-            cv2.drawMarker(img, c, (0, 0, 255), cv2.MARKER_CROSS, 14, 1)
-            cv2.putText(img, p, (c[0] + 5, c[1] - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 255), 1)
+            cv2.drawMarker(img, c, aff.MAGENTA, cv2.MARKER_CROSS, 16, 2)
+            aff.etiquette(img, p, (c[0] + 8, c[1] - 8), aff.MAGENTA, 0.4)
+        touches = "[clic] placer   [n] point invisible   [z] annuler le dernier   [q] abandonner"
         if etat["i"] < len(noms):
             p = noms[etat["i"]]
-            msg = f"{nom} : cliquez '{p}' {tuple(points[p])} mm   (n = invisible, z = annuler)"
+            titre = f"calibration {nom} : cliquez {p}"
+            sous_titre = f"position sur la table : {tuple(points[p])} mm"
+            couleur = aff.ORANGE
             if len(clics) >= 4:
-                msg += "  Entree = finir"
+                touches += "   [Entree] finir"
         else:
-            msg = f"{nom} : {len(clics)} points. Entree = valider, z = annuler, q = abandonner"
-        cv2.putText(img, msg, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 255), 2)
-        cv2.imshow(win, img)
-        t = cv2.waitKey(30) & 0xFF
-        if t == ord("n") and etat["i"] < len(noms):
+            titre, sous_titre, couleur = f"calibration {nom} : termine", "", aff.VERT
+            touches += "   [Entree] valider"
+        lignes = [(f"point {etat['i'] + 1 if etat['i'] < len(noms) else len(noms)} / {len(noms)}"
+                   f"   {len(clics)} clique(s), 4 au minimum", None)]
+        vue = aff.fenetre([img], titre, couleur, lignes, touches, sous_titre)
+        etat["haut_bandeau"] = vue.shape[0] - img.shape[0]
+        cv2.imshow(win, vue)
+        t = aff.lire_touche(30)
+        if t == "n" and etat["i"] < len(noms):
             etat["i"] += 1
-        elif t == ord("z") and etat["i"] > 0:
+        elif t == "z" and etat["i"] > 0:
             etat["i"] -= 1
             clics.pop(noms[etat["i"]], None)
-        elif t in (13, 10) and (len(clics) >= 4 or etat["i"] >= len(noms)):
+        elif t in ("\r", "\n") and (len(clics) >= 4 or etat["i"] >= len(noms)):
             cv2.destroyWindow(win)
             return clics if len(clics) >= 4 else None
-        elif t == ord("q"):
+        elif t == "q":
             cv2.destroyWindow(win)
             return None
 
@@ -277,26 +286,27 @@ def commande_voir(args):
     print("Grille tous les 20 mm, croix = repères. Elle doit coller aux traits de la nappe. "
           "q = quitter.")
     while True:
-        colonnes = []
+        vues = []
         for nom, cap in caps.items():
             ok, frame = cap.read()
             if not ok:
-                frame = np.zeros((HAUTEUR, LARGEUR, 3), np.uint8)
+                vues.append(aff.vue_vide(f"{nom} : pas d'image"))
+                continue
             if calib.a(nom):
                 dessiner_grille(frame, calib, nom, points.values())
                 for p, mm in points.items():
                     x, y = calib.vers_image(nom, [mm])[0]
-                    cv2.drawMarker(frame, (int(x), int(y)), (0, 0, 255), cv2.MARKER_CROSS, 12, 2)
+                    cv2.drawMarker(frame, (int(x), int(y)), aff.ROUGE, cv2.MARKER_CROSS, 12, 2)
+                vues.append(aff.nommer_vue(frame, nom, "calibree", aff.VERT))
             else:
-                cv2.putText(frame, "NON CALIBREE", (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.8,
-                            (0, 0, 255), 2)
-            cv2.putText(frame, nom, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
-            colonnes.append(frame)
-        grille = np.hstack(colonnes)
-        if args.echelle != 1.0:
-            grille = cv2.resize(grille, None, fx=args.echelle, fy=args.echelle)
-        cv2.imshow("calibration (grille 20 mm)", grille)
-        if cv2.waitKey(30) & 0xFF == ord("q"):
+                vues.append(aff.cadre(aff.nommer_vue(frame, nom, "NON CALIBREE", aff.ROUGE),
+                                      aff.ROUGE))
+        cv2.imshow("calibration", aff.fenetre(
+            vues, "calibration : controle", aff.BLANC,
+            ["grille tous les 20 mm, croix rouges = reperes : elles doivent coller a la nappe",
+             ("zone d'alimentation", aff.VERT)],
+            "[q] quitter", echelle=args.echelle))
+        if aff.lire_touche(30) == "q":
             break
     for cap in caps.values():
         cap.release()
@@ -318,8 +328,4 @@ if __name__ == "__main__":
     v.add_argument("--echelle", type=float, default=0.6)
     v.set_defaults(fn=commande_voir)
     a = ap.parse_args()
-    if a.verbeux:
-        a.fn(a)
-    else:
-        with stderr_silencieux():
-            a.fn(a)
+    executer(a.fn, a)

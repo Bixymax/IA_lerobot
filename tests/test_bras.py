@@ -5,6 +5,8 @@ import time
 from pathlib import Path
 from types import SimpleNamespace as N
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bras as B  # noqa: E402
 
@@ -142,3 +144,10 @@ def test_finir_termine_le_geste_et_rentre():
     p.executer("echange", 0)
     assert time.monotonic() - t0 < 1 and not p.arrete and robot.pos["epaule"] == 0
     assert dits == ["depart echange", "fini echange"]
+
+
+def test_cameras_virtuelles_transmises_au_modele():
+    texte = B.config_cameras(["side=20", "top=21"])
+    assert "side: {type: opencv, index_or_path: 20" in texte and "index_or_path: 21" in texte
+    with pytest.raises(SystemExit):
+        B.config_cameras(["top"])

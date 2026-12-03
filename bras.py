@@ -283,6 +283,18 @@ def _repondre_calibration(invite=""):
     raise RuntimeError("le bras demande une calibration : lancer lerobot-calibrate d'abord")
 
 
+def config_cameras(cameras):
+    """["side=10", "top=11"] -> texte --robot.cameras de LeRobot (caméras VIRTUELLES, sans fourcc)."""
+    entrees = []
+    for c in cameras:
+        nom, _, index = c.partition("=")
+        if not nom or not index.isdigit():
+            raise SystemExit(f"caméra '{c}' invalide : nom=index attendu (ex. top=11)")
+        entrees.append(f"{nom}: {{type: opencv, index_or_path: {index}, width: 640, height: 480, "
+                       f"fps: 30}}")
+    return "{ " + ", ".join(entrees) + " }"
+
+
 def charger(args, segment):
     """Connecte le robot et charge les deux modèles. Renvoie {nom: (ctx, stratégie)}."""
     import builtins
@@ -297,9 +309,7 @@ def charger(args, segment):
     from lerobot.utils.constants import OBS_STR
     from lerobot.utils.feature_utils import build_dataset_frame
 
-    cameras = "{ " + ", ".join(
-        f"{nom}: {{type: opencv, index_or_path: {i}, width: 640, height: 480, fps: 30}}"
-        for nom, i in (("side", 10), ("top", 11), ("angle45", 12))) + " }"
+    cameras = config_cameras(args.cameras)
 
     @parser.wrap()
     def lire(cfg: RolloutConfig):
@@ -364,6 +374,8 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", required=True, help="port du bras follower")
     ap.add_argument("--id", default="my_awesome_follower_arm")
+    ap.add_argument("--cameras", nargs="+", default=["side=10", "top=11", "angle45=12"],
+                    help="caméras virtuelles du flux masqué, nom=index")
     ap.add_argument("--modele-echange", default=MODELES["echange"][0])
     ap.add_argument("--modele-poubelle", default=MODELES["poubelle"][0])
     ap.add_argument("--duree", type=float, default=30.0, help="durée d'un geste (s)")

@@ -29,15 +29,15 @@ import argparse
 import csv
 import json
 import time
-import unicodedata
 from pathlib import Path
 
 import cv2
 import numpy as np
 
+import affichage as aff
 from calibration import Calibration
-from masquage import (Masqueur, appliquer_reglages_dossier, ouvrir_camera,
-                      parse_cams, stderr_silencieux)
+from masquage import (Masqueur, appliquer_reglages_dossier, executer, ouvrir_camera,
+                      parse_cams)
 
 FORMES = ["triangle", "rond", "hexagone", "etoile"]
 COULEUR_ATTENDUE = {"triangle": "rouge", "rond": "orange", "hexagone": "jaune", "etoile": "vert"}
@@ -507,59 +507,6 @@ def _preparer(args):
     return nom, ouvrir_camera(idx), masqueur, calib, References.charger(args.fonds)
 
 
-def _texte(img, txt, pos, couleur, taille=0.45):
-    # OpenCV n'affiche pas les accents : « écart » -> « ecart »
-    txt = unicodedata.normalize("NFKD", txt).encode("ascii", "ignore").decode()
-    # Texte BLANC sur fond noir (lisible sur la table blanche comme sur le bras) ; `couleur` sert
-    # de liseré autour du cadre (vert = OK, rouge = défaut...).
-    ep = 2 if taille >= 0.55 else 1
-    (w, h), base = cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, taille, ep)
-    x = int(max(3, min(pos[0], img.shape[1] - w - 6)))
-    y = int(max(h + 5, min(pos[1], img.shape[0] - base - 4)))
-    cv2.rectangle(img, (x - 3, y - h - 4), (x + w + 3, y + base + 2), (0, 0, 0), -1)
-    cv2.rectangle(img, (x - 3, y - h - 4), (x + w + 3, y + base + 2), couleur, 1)
-    cv2.putText(img, txt, (x, y), cv2.FONT_HERSHEY_SIMPLEX, taille, (255, 255, 255), ep, cv2.LINE_AA)
-
-
-def _ascii(txt):
-    return unicodedata.normalize("NFKD", txt).encode("ascii", "ignore").decode()
-
-
-def _badge(img, n, boite, couleur):
-    """Petit numéro noir sur blanc collé au-dessus du cadre d'une pièce : rien ne masque la pièce.
-    Le détail de la pièce n°n est dans le bandeau du bas (voir _panneau)."""
-    txt = str(n)
-    (w, h), _ = cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, 0.7, 2)
-    x, y = int(max(boite[0], 0)), int(max(boite[1] - h - 8, 0))
-    cv2.rectangle(img, (x, y), (x + w + 8, y + h + 8), (0, 0, 0), -1)
-    cv2.rectangle(img, (x, y), (x + w + 8, y + h + 8), couleur, 2)
-    cv2.putText(img, txt, (x + 4, y + h + 3), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2,
-                cv2.LINE_AA)
-
-
-def _panneau(img, titre, aide, lignes):
-    """Colle sous l'image un bandeau NOIR : titre (jaune), aide, puis une ligne par pièce
-    [(texte, couleur)] en texte blanc. Largeur de l'image respectée (texte tronqué avec ...)."""
-    f, larg = cv2.FONT_HERSHEY_SIMPLEX, img.shape[1]
-
-    def tenir(txt, taille, ep):
-        txt = _ascii(txt)
-        while len(txt) > 4 and cv2.getTextSize(txt, f, taille, ep)[0][0] > larg - 44:
-            txt = txt[:-4] + "..."
-        return txt
-
-    h_ligne = 30
-    pan = np.zeros((16 + h_ligne * (2 + len(lignes)), larg, 3), np.uint8)
-    cv2.putText(pan, tenir(titre, 0.8, 2), (12, 30), f, 0.8, (0, 255, 255), 2, cv2.LINE_AA)
-    cv2.putText(pan, tenir(aide, 0.55, 1), (12, 30 + h_ligne // 1 - 4), f, 0.55, (190, 190, 190), 1,
-                cv2.LINE_AA)
-    for i, (txt, couleur) in enumerate(lignes):
-        y = 30 + h_ligne * (i + 2) - 6
-        cv2.rectangle(pan, (12, y - 14), (26, y), couleur, -1)
-        cv2.putText(pan, tenir(txt, 0.65, 1), (36, y), f, 0.65, (255, 255, 255), 1, cv2.LINE_AA)
-    return np.vstack([img, pan])
-
-
 def commande_apprendre(args):
     nom, cap, masqueur, calib, refs = _preparer(args)
     forme = args.forme
@@ -578,15 +525,17 @@ def commande_apprendre(args):
             lignes = []
             for i, (p, m, v) in enumerate(res, 1):
                 boite = [int(c * ech) for c in p["boite"]]
-                cv2.rectangle(img, tuple(boite[:2]), tuple(boite[2:]), (255, 160, 0), 2)
-                _badge(img, i, boite, (255, 160, 0))
+                cv2.rectangle(img, tuple(boite[:2]), tuple(boite[2:]), aff.BLEU, 2)
+                aff.badge(img, i, boite, aff.BLEU)
                 lignes.append((f"{i}   {v['forme']}   {m['diametre']:.1f} {m['unite']}   "
-                               f"{m['couleur']}", (255, 160, 0)))
+                               f"{m['couleur']}", aff.BLEU))
             if not res:
-                lignes.append(("aucune piece detectee dans les zones", (128, 128, 128)))
-            img = _panneau(img, f"apprendre '{forme}' : {refs.nombre(forme)} echantillons",
-                           "[espace] enregistrer     [u] annuler le dernier     [q] sauver et quitter",
-                           lignes)
+                lignes.append(("aucune piece detectee dans les zones", aff.GRIS))
+            img = aff.fenetre([img], f"apprendre {forme} : {refs.nombre(forme)} echantillons",
+                              aff.BLEU, lignes,
+                              "[espace] enregistrer   [u] annuler le dernier   [q] sauver et quitter",
+                              f"poser 1 a 4 pieces {forme} conformes ({COULEUR_ATTENDUE[forme]}), "
+                              f"bras hors du champ")
             cv2.imshow(f"apprendre {forme}", img)
             t = cv2.waitKey(30) & 0xFF
             if t == ord(" "):
@@ -661,11 +610,10 @@ def commande_verifier(args):
                 sigma = float(np.std(h[2])) if len(h[2]) >= 5 else float("nan")
                 n_def = h[3].count(False)
                 limite = len(h[3]) >= 5 and 0 < n_def < len(h[3])     # verdict instable : frontière
-                couleur = ((0, 165, 255) if limite else
-                           (0, 180, 0) if v["conforme"] else (0, 0, 230))
+                couleur = aff.ORANGE if limite else aff.VERT if v["conforme"] else aff.ROUGE
                 boite = [int(c * ech) for c in p["boite"]]
                 cv2.rectangle(img, tuple(boite[:2]), tuple(boite[2:]), couleur, 2)
-                _badge(img, i, boite, couleur)
+                aff.badge(img, i, boite, couleur)
                 ligne = f"{i}   {v['forme']} {m['diametre']:.1f}{m['unite']}"
                 if v["ecart_taille_pct"] is not None:
                     ligne += f" ({v['ecart_taille_pct']:+.1f}%)"
@@ -679,9 +627,10 @@ def commande_verifier(args):
                 lignes_pan.append((ligne, couleur))
             historique = vus
             if not res:
-                lignes_pan.append(("aucune piece detectee dans les zones", (128, 128, 128)))
-            img = _panneau(img, f"verifier ({nom}) : vert = OK, rouge = defaut, orange = limite",
-                           "[c] enregistrer les mesures     [q] quitter", lignes_pan)
+                lignes_pan.append(("aucune piece detectee dans les zones", aff.GRIS))
+            img = aff.fenetre([img], f"verifier ({nom})", aff.BLANC, lignes_pan,
+                              "[c] enregistrer les mesures   [q] quitter",
+                              "vert = conforme   rouge = defaut   orange = limite")
             cv2.imshow("verifier conformite", img)
             t = cv2.waitKey(30) & 0xFF
             if t == ord("c") and res:
@@ -734,8 +683,4 @@ if __name__ == "__main__":
     v.add_argument("--echelle", type=float, default=1.3)
     v.set_defaults(fn=commande_verifier)
     args = ap.parse_args()
-    if args.verbeux:
-        args.fn(args)
-    else:
-        with stderr_silencieux():
-            args.fn(args)
+    executer(args.fn, args)

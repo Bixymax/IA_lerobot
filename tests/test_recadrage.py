@@ -90,4 +90,13 @@ def test_repere_inconnu():
 def test_vue_de_la_bonne_taille(repere):
     res = r.estimer(repere, deplacer(scene(), 20, 0))
     vue = r.dessiner("top", scene(), (scene(), repere, repere), res)
-    assert vue.shape == (544, 640, 3)
+    assert vue.shape == (480, 640, 3)
+
+
+def test_fenetre_complete(repere):
+    reperes = {n: (scene(), repere, repere) for n in ("side", "top")}
+    images = {"top": deplacer(scene(), 20, 0)}            # side : pas d'image
+    resultats = {"top": r.estimer(repere, images["top"])}
+    fen = r.composer(["side", "top"], ["side", "top"], images, reperes, resultats, "echange",
+                     echelle=1.0)
+    assert fen.shape[1] == 1280 and fen.shape[0] > 480

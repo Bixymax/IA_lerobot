@@ -223,6 +223,7 @@ messages `Corrupt JPEG data` sont masqués par défaut (`--verbeux` les réaffic
 | [`selection.py`](selection.py) | Choix de la pièce montrée, retrouvée sur les autres caméras |
 | [`bras.py`](bras.py) | Modèles gardés en mémoire, gestes du SO-101 et arrêt |
 | [`flux_masque.py`](flux_masque.py) | Caméras virtuelles masquées pour LeRobot |
+| [`affichage.py`](affichage.py) | Style commun des fenêtres : bandeau d'état, touches, mosaïque des caméras |
 | **Cellule et communication** | |
 | [`cellule.py`](cellule.py) | Demande, flux masqué, modèle, mesure et réponse (automatique ; `--manuel` sinon) |
 | [`mesure_echange.py`](mesure_echange.py) | Position et orientation de la pièce dans la zone d'échange |

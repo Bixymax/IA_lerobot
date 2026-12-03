@@ -46,14 +46,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+import affichage as aff
 from bras import MODELES, BrasDistant
 from calibration import Calibration, charger_points
-from conformite import FORMES, References, _texte
+from conformite import FORMES, References
 from echange_tcp import (BLOQUE, FORMES_ROBOT, LIBRE, NOMS_ROBOT, PORT, PREPARATION, STAUBLI,
                          ServeurEchange)
-from flux_masque import FluxMasque
-from masquage import (HAUTEUR, LARGEUR, Masqueur, appliquer_reglages_dossier, parse_cams,
-                      stderr_silencieux)
+from flux_masque import SORTIES_DEFAUT, FluxMasque, verifier_sorties
+from masquage import Masqueur, appliquer_reglages_dossier, executer, parse_cams
 from mesure_echange import (SYMETRIE, Releve, RepereEchange, VisionEchange, correspond,
                             orientation)
 from selection import Selection
@@ -577,8 +577,10 @@ class Cellule:
 # --------------------------------------------------------------------------- #
 # Aperçu
 # --------------------------------------------------------------------------- #
-COULEURS_ETAT = {BLOQUE: (0, 0, 255), STAUBLI: (0, 0, 255), PREPARATION: (0, 165, 255),
-                 LIBRE: (0, 200, 0)}
+COULEURS_ETAT = {BLOQUE: aff.ROUGE, STAUBLI: aff.ROUGE, PREPARATION: aff.ORANGE, LIBRE: aff.VERT}
+TITRES_ETAT = {STAUBLI: "STAUBLI DANS LA ZONE", PREPARATION: "DEMANDE {forme}", LIBRE: "LIBRE",
+               BLOQUE: "BLOQUE"}
+N_EVENEMENTS = 2           # lignes d'historique dans le bandeau (hauteur fixe : pas de saut)
 
 
 def dessiner_zone(image, vision, observation):
@@ -590,66 +592,54 @@ def dessiner_zone(image, vision, observation):
     def px(points_table):
         return np.round(calib.vers_image(cam, points_table, taille)).astype(int)
 
-    cv2.polylines(img, [px(repere.coins_table()).reshape(-1, 1, 2)], True, (255, 160, 0), 2)
-    for bout, nom, couleur in (((40, 0), "X", (0, 0, 255)), ((0, 40), "Y", (0, 160, 0))):
+    cv2.polylines(img, [px(repere.coins_table()).reshape(-1, 1, 2)], True, aff.BLEU, 2)
+    for bout, nom, couleur in (((40, 0), "X", aff.ROUGE), ((0, 40), "Y", aff.VERT)):
         o, b = px(repere.vers_table([(0, 0), bout]))
         cv2.arrowedLine(img, o.tolist(), b.tolist(), couleur, 2, tipLength=0.2)
-        _texte(img, nom, (b[0] + 4, b[1]), couleur)
+        aff.etiquette(img, nom, (b[0] + 4, b[1]), couleur)
     if observation is None:
         return img
     for p in observation.pieces:
         c = px([p["table"]])[0]
-        cv2.drawMarker(img, c.tolist(), (0, 0, 0), cv2.MARKER_CROSS, 10, 1)
+        cv2.drawMarker(img, c.tolist(), aff.NOIR, cv2.MARKER_CROSS, 10, 1)
         nom = NOMS_ROBOT.get(p["forme"], p["forme"])
         rz = orientation(p["forme"], p["points"])
         if p["forme"] in SYMETRIE:
             a = np.radians(90 - rz)              # RZ est horaire, 0 = vers +Y
             bout = p["table"] + 28 * (np.cos(a) * repere.ex + np.sin(a) * repere.ey)
-            cv2.arrowedLine(img, c.tolist(), px([bout])[0].tolist(), (0, 0, 0), 2, tipLength=0.25)
-        _texte(img, f"{nom} X={p['x']:.1f} Y={p['y']:.1f} RZ={rz:.0f}",
-               (c[0] - 110, c[1] + 40), (255, 160, 0))
-    _texte(img, f"zone encombree : {observation.encombrement:.1%}", (8, img.shape[0] - 8),
-           (255, 160, 0))
+            cv2.arrowedLine(img, c.tolist(), px([bout])[0].tolist(), aff.NOIR, 2, tipLength=0.25)
+        aff.etiquette(img, f"{nom} X={p['x']:.1f} Y={p['y']:.1f} RZ={rz:.0f}",
+                      (c[0] - 110, c[1] + 40), aff.BLEU)
+    aff.etiquette(img, f"zone encombree : {observation.encombrement:.1%}", (8, img.shape[0] - 8),
+                  aff.BLEU)
     return img
 
 
 def composer(flux, cellule, evenements, echelle=0.7):
     """Image de l'aperçu : bandeau d'état, caméras masquées (ce que voit le modèle) et vue `top`
     brute avec la zone d'échange."""
-    vide = np.zeros((HAUTEUR, LARGEUR, 3), np.uint8)
     vues = []
     for nom, _ in flux.cams:
         image = flux.etat[nom]["image"]
-        img = vide.copy() if image is None else image.copy()
-        _texte(img, f"{nom} (vu par le modele)", (8, 22), (255, 255, 255), 0.6)
-        vues.append(img)
+        vues.append(aff.vue_vide(f"{nom} : pas d'image") if image is None
+                    else aff.nommer_vue(image.copy(), nom, "vu par le modele"))
     brute = flux.image_brute(cellule.vision.camera)[1]
-    img = vide.copy() if brute is None else dessiner_zone(brute, cellule.vision,
-                                                          cellule.observation)
-    _texte(img, "top brute : zone d'echange", (8, 22), (255, 160, 0), 0.6)
-    vues.append(img)
-    vues += [vide] * (len(vues) % 2)
-    grille = np.vstack([np.hstack(vues[i:i + 2]) for i in range(0, len(vues), 2)])
-    grille = cv2.resize(grille, None, fx=echelle, fy=echelle, interpolation=cv2.INTER_AREA)
+    vues.append(aff.vue_vide("top : pas d'image") if brute is None else aff.nommer_vue(
+        dessiner_zone(brute, cellule.vision, cellule.observation), "top brute", "zone d'echange",
+        aff.BLEU))
 
     photo = cellule.echange.photo()
-    couleur = COULEURS_ETAT[photo["etat"]]
-    bandeau = np.zeros((170, grille.shape[1], 3), np.uint8)
-    cv2.rectangle(bandeau, (0, 0), (bandeau.shape[1], 8), couleur, -1)
-    titre = {STAUBLI: "STAUBLI DANS LA ZONE", PREPARATION: f"DEMANDE {photo['forme']}",
-             LIBRE: "LIBRE", BLOQUE: "BLOQUE"}[photo["etat"]]
-    _texte(bandeau, titre, (10, 34), couleur, 0.8)
-    _texte(bandeau, cellule.consigne(), (10, 60), couleur, 0.55)
-    _texte(bandeau, cellule.alerte or cellule.message, (10, 84),
-           (0, 0, 255) if cellule.alerte else (90, 90, 90), 0.45)
-    for i, ligne in enumerate(list(evenements)[-(2 if cellule.bras is not None else 3):]):
-        _texte(bandeau, ligne, (10, 106 + 18 * i), (60, 60, 60), 0.4)
+    lignes = [(cellule.alerte, aff.ROUGE) if cellule.alerte else (cellule.message or " ", None)]
+    historique = list(evenements)[-N_EVENEMENTS:]
+    lignes += [(l, None) for l in [" "] * (N_EVENEMENTS - len(historique)) + historique]
+    touches = ["[o] zone libre   [v] mesurer et envoyer   [n] nouvelle cible   [x] NONE   "
+               "[r] rafraichir   [q] quitter"]
     if cellule.bras is not None:
-        _texte(bandeau, "ESPACE = ARRET | h = repos | g = reprendre | p = poubelle",
-               (10, 148), (0, 0, 255), 0.45)
-    _texte(bandeau, "o = zone libre | v = mesurer et envoyer | n = nouvelle cible | x = NONE | "
-                    "r = rafraichir | q = quitter", (10, 164), (60, 60, 60), 0.4)
-    return np.vstack([bandeau, grille])
+        touches.insert(0, "[espace] ARRET DU BRAS   [h] retour au repos   [g] reprendre   "
+                          "[p] poubelle")
+    return aff.fenetre(vues, TITRES_ETAT[photo["etat"]].format(forme=photo["forme"]),
+                       COULEURS_ETAT[photo["etat"]], lignes, touches, cellule.consigne(),
+                       colonnes=2, echelle=echelle)
 
 
 # --------------------------------------------------------------------------- #
@@ -661,9 +651,7 @@ def main(args):
     sorties = dict(parse_cams(args.sorties))
     if args.camera_ref not in dict(cams):
         raise SystemExit(f"La caméra '{args.camera_ref}' (vue de dessus) doit être dans --cams")
-    collisions = {i for _, i in cams} & set(sorties.values())
-    if collisions:
-        raise SystemExit(f"Index utilisé à la fois en entrée et en sortie : {sorted(collisions)}")
+    verifier_sorties(cams, sorties)
     if args.auto:
         if not args.port_bras:
             raise SystemExit("mode auto : port du bras absent (source local.env ou --port-bras ; "
@@ -704,7 +692,8 @@ def main(args):
     if args.auto:
         bras = BrasDistant(["--port", args.port_bras, "--pas-max", str(args.pas_max),
                             "--duree", str(args.duree), "--modele-echange", args.modele_echange,
-                            "--modele-poubelle", args.modele_poubelle])
+                            "--modele-poubelle", args.modele_poubelle,
+                            "--cameras", *(f"{nom}={i}" for nom, i in sorties.items())])
         print(f"[cellule] AUTOMATIQUE : le bras bougera seul (max_relative_target="
               f"{args.pas_max:g}). ESPACE ou Entrée seul = arrêt")
     cellule = Cellule(serveur.echange, flux, vision, delai_none=args.delai_none,
@@ -749,7 +738,7 @@ def main(args):
                 print(f"[cellule] {ligne}")
             for ligne in selection.lire_evenements():
                 print(f"[flux] {ligne}")
-            if not flux_mort and not all(f.is_alive() for f in flux._fils):
+            if not flux_mort and not flux.complet():
                 flux_mort = True
                 print("[ALERTE] un flux caméra s'est arrêté (voir l'erreur ci-dessus) : relancer "
                       "la cellule quand le Stäubli est hors de la zone")
@@ -786,7 +775,8 @@ def analyseur():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cams", nargs="+", required=True,
                     help="VRAIES caméras, nom=index (ex. side=2 top=4 angle45=6)")
-    ap.add_argument("--sorties", nargs="+", default=["side=10", "top=11", "angle45=12"])
+    ap.add_argument("--sorties", nargs="+", default=SORTIES_DEFAUT,
+                    help="caméras VIRTUELLES (lues aussi par le modèle), nom=index")
     ap.add_argument("--fonds", default="fonds/")
     ap.add_argument("--camera-ref", default="top")
     ap.add_argument("--host", default="0.0.0.0")
@@ -821,9 +811,4 @@ def analyseur():
 
 
 if __name__ == "__main__":
-    a = analyseur().parse_args()
-    if a.verbeux:
-        main(a)
-    else:
-        with stderr_silencieux():
-            main(a)
+    executer(main, analyseur().parse_args())

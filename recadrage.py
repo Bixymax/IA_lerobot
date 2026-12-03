@@ -30,7 +30,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from masquage import HAUTEUR, LARGEUR, ouvrir_camera, parse_cams, stderr_silencieux
+import affichage as aff
+from masquage import HAUTEUR, LARGEUR, executer, ouvrir_camera, parse_cams
 
 DOSSIER_REPERES = Path(__file__).resolve().parent / "reperes"
 MARGE = 80                    # décalage maximal cherché (px)
@@ -39,7 +40,6 @@ ECHELLES = (0.97, 0.98, 0.99, 1.0, 1.01, 1.02, 1.03)
 SCORE_MIN = 0.25              # en dessous : estimation non fiable
 SEUIL_OK = 3.0                # écart moyen (px) accepté
 LONGUEUR_MIN = 25             # contours affichés plus courts (grain du sol, bruit) masqués
-MAGENTA = (255, 0, 255)
 # points répartis dans l'image, pour résumer translation + rotation + échelle en un écart en px
 _GRILLE = np.float32([[x, y] for x in (80, 320, 560) for y in (60, 240, 420)])
 
@@ -82,23 +82,45 @@ def matrice(dx, dy, angle, echelle):
     return M
 
 
+_REDUCTION = 2
+_CACHE_GABARITS = {}
+
+
+def _gabarits(repere):
+    """Contours de référence tournés et mis à l'échelle, à mi-résolution. Calculés une fois par
+    référence (ils ne dépendent pas de l'image en direct)."""
+    cle = hash(repere.tobytes())
+    if cle not in _CACHE_GABARITS:
+        liste = []
+        for angle in ANGLES:
+            for echelle in ECHELLES:
+                t = cv2.warpAffine(repere, matrice(0, 0, angle, echelle), (LARGEUR, HAUTEUR))
+                t = cv2.resize((t > 60).astype(np.float32), None, fx=1 / _REDUCTION,
+                               fy=1 / _REDUCTION, interpolation=cv2.INTER_AREA)
+                liste.append((angle, echelle, t, max(float(t.sum()), 1e-6)))
+        if len(_CACHE_GABARITS) > 16:
+            _CACHE_GABARITS.clear()
+        _CACHE_GABARITS[cle] = liste
+    return _CACHE_GABARITS[cle]
+
+
 def estimer(repere, image):
     """Cherche la similitude qui amène les contours `repere` sur ceux de `image`.
     Renvoie {"dx", "dy", "angle", "echelle", "ecart", "score", "fiable"} : position de l'image
     actuelle par rapport à celle d'entraînement. score : 0 = hasard, 1 = superposition parfaite."""
     actuels = contours(image)
-    large = cv2.copyMakeBorder(_proximite(actuels, 3.0), MARGE, MARGE, MARGE, MARGE,
-                               cv2.BORDER_CONSTANT)
-    # 1) recherche grossière : toutes les translations, quelques rotations et échelles
+    # 1) recherche grossière, à mi-résolution (4 fois moins de calcul) : toutes les translations,
+    #    quelques rotations et échelles. L'affinage rattrape le pixel perdu.
+    m = MARGE // _REDUCTION
+    proche = cv2.resize(_proximite(actuels, 3.0), None, fx=1 / _REDUCTION, fy=1 / _REDUCTION,
+                        interpolation=cv2.INTER_AREA)
+    large = cv2.copyMakeBorder(proche, m, m, m, m, cv2.BORDER_CONSTANT)
     meilleur = (-1.0, 0, 0, 0, 1.0)
-    for angle in ANGLES:
-        for echelle in ECHELLES:
-            t = cv2.warpAffine(repere, matrice(0, 0, angle, echelle), (LARGEUR, HAUTEUR))
-            t = (t > 60).astype(np.float32)
-            r = cv2.matchTemplate(large, t, cv2.TM_CCORR) / max(float(t.sum()), 1.0)
-            _, valeur, _, pos = cv2.minMaxLoc(r)
-            if valeur > meilleur[0]:
-                meilleur = (valeur, pos[0] - MARGE, pos[1] - MARGE, angle, echelle)
+    for angle, echelle, gabarit, somme in _gabarits(repere):
+        r = cv2.matchTemplate(large, gabarit, cv2.TM_CCORR) / somme
+        _, valeur, _, pos = cv2.minMaxLoc(r)
+        if valeur > meilleur[0]:
+            meilleur = (valeur, (pos[0] - m) * _REDUCTION, (pos[1] - m) * _REDUCTION, angle, echelle)
     # 2) affinage, paramètre par paramètre, avec un pas de plus en plus petit
     points = np.argwhere(repere > 0)[:, ::-1].astype(np.float32)
     if len(points) == 0:
@@ -141,12 +163,12 @@ def estimer(repere, image):
 def verdict(resultat, seuil=SEUIL_OK):
     """(texte, couleur BGR, consigne). La consigne dit comment l'IMAGE doit bouger."""
     if resultat is None:
-        return "calcul...", (200, 200, 200), ""
+        return "calcul...", aff.GRIS, ""
     if not resultat["fiable"]:
-        return "INCERTAIN", (170, 170, 170), "trop loin ou image differente : aligner a l'oeil"
+        return "INCERTAIN", aff.GRIS, "trop loin ou image differente : aligner a l'oeil"
     if resultat["ecart"] <= seuil:
-        return f"OK  ecart {resultat['ecart']:.1f} px", (0, 220, 0), ""
-    couleur = (0, 165, 255) if resultat["ecart"] <= 3 * seuil else (0, 0, 255)
+        return f"OK  ecart {resultat['ecart']:.1f} px", aff.VERT, ""
+    couleur = aff.ORANGE if resultat["ecart"] <= 3 * seuil else aff.ROUGE
     consignes = []
     if abs(resultat["dx"]) >= 1:
         consignes.append(f"{'gauche' if resultat['dx'] > 0 else 'droite'} {abs(resultat['dx']):.0f}px")
@@ -176,25 +198,39 @@ def charger_reperes(reference, noms, dossier=DOSSIER_REPERES):
 
 
 def dessiner(nom, image, repere, resultat, superposer=False, seuil=SEUIL_OK):
-    """Vue d'une caméra : image + fantômes, puis deux lignes de texte sous l'image."""
+    """Vue d'une caméra : image + fantômes (ou superposition), cadre et flèche de la couleur
+    du verdict. La flèche (grossie 3 fois) montre le sens dans lequel l'image doit bouger."""
     reference, _, traits = repere
     vue = cv2.addWeighted(image, 0.5, reference, 0.5, 0) if superposer else image.copy()
     if not superposer:
-        vue[cv2.dilate(traits, np.ones((2, 2), np.uint8)) > 0] = MAGENTA
+        vue[cv2.dilate(traits, np.ones((2, 2), np.uint8)) > 0] = aff.MAGENTA
     texte, couleur, consigne = verdict(resultat, seuil)
     if consigne.startswith("image:"):
-        # flèche (grossie 3 fois) : sens dans lequel l'image doit se déplacer
         centre = np.array([LARGEUR // 2, HAUTEUR // 2])
         bout = centre - 3 * np.array([resultat["dx"], resultat["dy"]])
-        cv2.arrowedLine(vue, tuple(map(int, centre)), tuple(map(int, bout)), couleur, 3, cv2.LINE_AA,
-                        tipLength=0.25)
-    cv2.rectangle(vue, (0, 0), (LARGEUR - 1, HAUTEUR - 1), couleur, 4)
-    bandeau = np.zeros((64, LARGEUR, 3), np.uint8)
-    cv2.putText(bandeau, f"{nom}  {texte}", (8, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.75, couleur, 2,
-                cv2.LINE_AA)
-    cv2.putText(bandeau, consigne, (8, 52), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1,
-                cv2.LINE_AA)
-    return np.vstack([vue, bandeau])
+        cv2.arrowedLine(vue, tuple(map(int, centre)), tuple(map(int, bout)), couleur, 3,
+                        cv2.LINE_AA, tipLength=0.25)
+    return aff.cadre(aff.nommer_vue(vue, nom, texte, couleur), couleur)
+
+
+def composer(noms, affichees, images, reperes, resultats, reference, superposer=False,
+             seuil=SEUIL_OK, echelle=0.6):
+    """Fenêtre : bandeau (une ligne par caméra : verdict et consigne) et vues `affichees`."""
+    verdicts = {nom: verdict(resultats.get(nom), seuil) for nom in noms}
+    if all(v[1] == aff.VERT for v in verdicts.values()):
+        titre, couleur = f"recadrage {reference} : OK, fixer les cameras", aff.VERT
+    else:
+        titre, couleur = f"recadrage {reference} : deplacer les cameras", aff.ORANGE
+    lignes = [(f"{nom} : {texte}" + (f"   ({consigne})" if consigne else ""), c)
+              for nom, (texte, c, consigne) in verdicts.items()]
+    vues = [dessiner(nom, images[nom], reperes[nom], resultats.get(nom), superposer, seuil)
+            if nom in images else aff.vue_vide(f"{nom} : pas d'image") for nom in affichees]
+    sous_titre = ("superposition : image d'entrainement en transparence" if superposer else
+                  "magenta = position a l'entrainement : bouger la camera pour superposer")
+    touches = (f"[s] contours / superposition   [1-{len(noms)}] une camera en grand   "
+               f"[0] toutes   [q] quitter")
+    return aff.fenetre(vues, titre, couleur, lignes, touches, sous_titre,
+                       echelle=1.5 if len(affichees) == 1 and len(noms) > 1 else echelle)
 
 
 def afficher(args):
@@ -219,7 +255,7 @@ def afficher(args):
     fil = threading.Thread(target=calculer, daemon=True)
     fil.start()
     superposer = False
-    titre = f"recadrage - reference {args.ref}"
+    titre = "recadrage"
     print(f"Référence « {args.ref} ». s : superposition ; 1-{len(noms)} : une caméra ; 0 : toutes ; "
           "q : quitter.")
     try:
@@ -238,31 +274,17 @@ def afficher(args):
                         moyennes[nom] = image.astype(np.float32)
                     else:                      # moyenne glissante : moins de bruit
                         cv2.accumulateWeighted(image, moyennes[nom], 0.25)
-            vues = []
-            for nom in ([seule[0]] if seule[0] else noms):
-                if nom in images:
-                    vues.append(dessiner(nom, images[nom], reperes[nom], resultats.get(nom),
-                                         superposer, args.seuil))
-                else:
-                    vide = np.zeros((HAUTEUR + 64, LARGEUR, 3), np.uint8)
-                    cv2.putText(vide, f"{nom} : pas d'image", (150, 240), cv2.FONT_HERSHEY_SIMPLEX,
-                                0.8, (0, 0, 255), 2)
-                    vues.append(vide)
-            grille = np.hstack(vues)
-            echelle = 1.5 if seule[0] else args.echelle
-            if echelle != 1.0:
-                grille = cv2.resize(grille, None, fx=echelle, fy=echelle,
-                                    interpolation=cv2.INTER_AREA if echelle < 1 else cv2.INTER_LINEAR)
-            cv2.imshow(titre, grille)
-            touche = cv2.waitKey(1) & 0xFF
-            if touche == ord("q"):
+            cv2.imshow(titre, composer(noms, [seule[0]] if seule[0] else noms, images, reperes,
+                                       resultats, args.ref, superposer, args.seuil, args.echelle))
+            touche = aff.lire_touche(1)
+            if touche == "q":
                 break
-            if touche == ord("s"):
+            if touche == "s":
                 superposer = not superposer
-            elif touche == ord("0"):
+            elif touche == "0":
                 seule[0] = None
-            elif ord("1") <= touche < ord("1") + len(noms):
-                seule[0] = noms[touche - ord("1")]
+            elif touche and touche.isdigit() and 1 <= int(touche) <= len(noms):
+                seule[0] = noms[int(touche) - 1]
     finally:
         fin.set()
         fil.join(timeout=5)
@@ -281,12 +303,7 @@ def main():
     ap.add_argument("--seuil", type=float, default=SEUIL_OK, help="écart accepté en pixels")
     ap.add_argument("--echelle", type=float, default=0.6, help="taille d'affichage des 3 caméras")
     ap.add_argument("--verbeux", action="store_true", help="afficher les messages du décodeur JPEG")
-    args = ap.parse_args()
-    if args.verbeux:
-        afficher(args)
-    else:
-        with stderr_silencieux():
-            afficher(args)
+    executer(afficher, ap.parse_args())
 
 
 if __name__ == "__main__":
