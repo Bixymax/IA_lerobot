@@ -125,6 +125,22 @@ source local.env                    # dans chaque terminal
 ```
 
 <details>
+<summary><b>0. Recadrage des caméras</b> (en premier, avant de tester un modèle)</summary>
+
+Flux masqué arrêté, bras au repos :
+
+```bash
+python recadrage.py --cams side=$SIDE top=$TOP angle45=$ANGLE45     # --ref echange par défaut
+```
+
+Les contours magenta montrent la position des caméras pendant l'entraînement : déplacer chaque caméra
+jusqu'à ce qu'ils se superposent à l'image, la fixer, puis passer aux étapes suivantes.
+Références : `echange`, `triangle`, `rond`, `poubelle`. Touches : `s` superposition transparente,
+`1` `2` `3` une caméra en grand, `0` toutes, `q` quitter.
+
+</details>
+
+<details>
 <summary><b>1. Bras et caméras</b></summary>
 
 - `lerobot-find-port` : savoir quel port est le leader (débrancher / rebrancher un bras). Les
@@ -200,6 +216,7 @@ messages `Corrupt JPEG data` sont masqués par défaut (`--verbeux` les réaffic
 | Fichier | Rôle |
 |---|---|
 | **Vision** | |
+| [`recadrage.py`](recadrage.py) | Replacer les caméras comme à l'entraînement (contours fantômes, images de `reperes/`) |
 | [`masquage.py`](masquage.py) | Réglage des caméras, capture du fond, effacement des pièces |
 | [`calibration.py`](calibration.py) | Conversion pixels ↔ millimètres pour chaque caméra |
 | [`conformite.py`](conformite.py) | Forme, taille et couleur de chaque pièce, verdict conforme / défaut |

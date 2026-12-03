@@ -21,8 +21,9 @@
 **Au local, dans l'ordre**
 1. [ ] `nvidia-smi` répond ; `conda activate lerobot` seul ; `./setup_local.sh` ; `local.env` à jour ;
        `source local.env`
-2. [ ] Caméras placées comme à l'entraînement (`masquage.py voir`) ; pieds et câbles scotchés, surtout
-       `side` (déplacée le 26)
+2. [ ] **Recadrage en premier** : `python recadrage.py --cams side=$SIDE top=$TOP angle45=$ANGLE45`
+       (référence « échange »), puis scotcher pieds et câbles, surtout `side` et `angle45`. Ensuite
+       seulement `masquage.py voir` et la suite, comme d'habitude
 3. [ ] **`top` doit être gris, pas rose** (voir « Séance du 2026-11-26 »), à contrôler avant le fond puis
        à chaque lancement du flux
 4. [ ] Réglages, fond, calibration (coins bleus sur `top`), références ×4 (checklist C à F)
@@ -45,6 +46,24 @@
 
 **À décider** : inscrire 45 dans `scripts/rollout_echange.sh` (il contient encore 10) après un essai
 réussi.
+
+## Travail à la maison du 2026-12-03 : recadrage des caméras (non essayé avec les vraies caméras)
+
+Essai précédent : réussi en partie, mais le bras arrivait parfois **à côté** de la pièce visée à la
+prise (surtout « échange » ; les triangles sont les plus durs). Les caméras bougent souvent (`side`,
+`angle45`). Hypothèse (conseil de l'enseignant) : le cadrage. Non prouvé.
+
+- Nouveau : `recadrage.py`, `reperes/` (images d'entraînement, **jamais** utilisées comme fond),
+  `scripts/creer_reperes.py`. Le masquage et le démarrage habituel ne changent pas.
+- **Les caméras ont bougé pendant l'entraînement.** Dataset « échange » : épisodes 0-99 triangle,
+  100-199 rond, 200-299 étoile, 300-399 hexagone. La référence `echange` (épisodes 200-345) ne
+  contient donc ni triangle ni rond, dont la position diffère d'une dizaine de pixels.
+- **À essayer** : triangles avec `--ref echange` puis `--ref triangle`, au moins 10 essais chacun, aux
+  mêmes positions de pièce ; noter prise réussie ou non. Refaire fond et calibration après chaque
+  déplacement.
+- Limites : écart estimé fiable à environ 1-2 px sur images perturbées artificiellement ; sur `side`
+  loin de la cible il peut se tromper d'une dizaine de pixels (objets proches et lointains) : finir à
+  l'oeil.
 
 ## Séance du 2026-11-26 (résumé)
 

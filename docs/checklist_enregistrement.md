@@ -33,6 +33,13 @@ Nappe : **rouge = alimentation** (pièces de départ), **vert = déchet** (poube
       (`docs/manuel.md`) : à la question, **taper `c`** (Entrée seul réutilise l'ancienne calibration)
 
 ## C. Caméras
+- [ ] **Recadrage, en premier** (flux masqué arrêté, bras au repos), surtout avant de tester un modèle :
+      `python recadrage.py --cams side=$SIDE top=$TOP angle45=$ANGLE45` (`--ref echange` par défaut ;
+      `triangle`, `rond`, `poubelle`). Déplacer chaque caméra jusqu'à superposer les contours magenta
+      (touche `s` : superposition transparente ; `1` `2` `3` : en grand). Viser « OK » (écart ≤ 3 px) ;
+      l'écart affiché est une aide, **vérifier à l'oeil** les cadres de la nappe (sur `side` : bord de
+      table, traits de scotch, étagère). Puis **scotcher pieds et câbles**. Toute caméra déplacée
+      ensuite = fond et calibration à refaire.
 - [ ] `python masquage.py voir --cams side=$SIDE top=$TOP angle45=$ANGLE45` : **vérifier à l'écran
       que `top` est bien la vue du DESSUS et `side` la vue RASANTE** (inversion constatée en octobre)
 - [ ] Cadrage : toute la zone d'alimentation + la zone d'échange + la poubelle visibles sur `top` ;

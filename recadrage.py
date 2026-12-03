@@ -1,0 +1,293 @@
+"""
+recadrage.py - replacer les caméras comme pendant l'entraînement d'un modèle.
+
+Outil de contrôle, à lancer AVANT les réglages, le fond et la calibration (flux masqué arrêté).
+Il affiche en direct chaque caméra avec les contours fantômes (magenta) de la position
+d'entraînement, et estime l'écart restant. Il ne touche ni aux réglages des caméras, ni à
+fonds/, ni au masquage.
+
+  python recadrage.py --cams side=$SIDE top=$TOP angle45=$ANGLE45
+  python recadrage.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 --ref triangle
+
+Touches (fenêtre au premier plan) :
+  s        contours seuls <-> superposition transparente de l'image d'entraînement
+  1 2 3    une seule caméra en grand (dans l'ordre de --cams) ; 0 : toutes
+  q        quitter
+
+Les images de repère sont dans reperes/<ref>/<camera>.png (créées par scripts/creer_reperes.py).
+Elles ne servent qu'au cadrage : jamais comme fond de masquage, la lumière ayant changé.
+
+L'écart est estimé en superposant les contours (translation, rotation, échelle). Il ne remplace
+pas le contrôle à l'oeil : une caméra inclinée différemment ne se corrige pas entièrement par
+ces trois mouvements. Les cadres de la nappe sont les repères les plus fiables (le bras, lui,
+ne reprend pas exactement la même position de repos).
+"""
+import argparse
+import threading
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from masquage import HAUTEUR, LARGEUR, ouvrir_camera, parse_cams, stderr_silencieux
+
+DOSSIER_REPERES = Path(__file__).resolve().parent / "reperes"
+MARGE = 80                    # décalage maximal cherché (px)
+ANGLES = range(-4, 5)         # rotations essayées (degrés)
+ECHELLES = (0.97, 0.98, 0.99, 1.0, 1.01, 1.02, 1.03)
+SCORE_MIN = 0.25              # en dessous : estimation non fiable
+SEUIL_OK = 3.0                # écart moyen (px) accepté
+LONGUEUR_MIN = 25             # contours affichés plus courts (grain du sol, bruit) masqués
+MAGENTA = (255, 0, 255)
+# points répartis dans l'image, pour résumer translation + rotation + échelle en un écart en px
+_GRILLE = np.float32([[x, y] for x in (80, 320, 560) for y in (60, 240, 420)])
+
+
+def contours(image, part=0.05, plancher=22.0):
+    """Contours (Canny) sur le canal le plus contrasté en chaque point : les cadres de couleur
+    pâle restent visibles. `part` = fraction des pixels les plus contrastés servant de seuil."""
+    f = cv2.GaussianBlur(image, (0, 0), 1.2)
+    dx = cv2.Sobel(f, cv2.CV_16S, 1, 0)
+    dy = cv2.Sobel(f, cv2.CV_16S, 0, 1)
+    force = np.abs(dx.astype(np.int32)) + np.abs(dy.astype(np.int32))
+    canal = force.argmax(2)[..., None]
+    gx = np.take_along_axis(dx, canal, 2)[..., 0]
+    gy = np.take_along_axis(dy, canal, 2)[..., 0]
+    haut = max(plancher, float(np.quantile(force.max(2), 1 - part)))
+    return cv2.Canny(gx, gy, haut * 0.4, haut)
+
+
+def fantomes(image):
+    """Contours AFFICHÉS de l'image d'entraînement : seuil bas (la médiane est sans bruit) pour
+    montrer aussi les cadres pâles, petits fragments (grain du sol) retirés. L'estimation, elle,
+    utilise contours(), qui donne des écarts plus précis."""
+    c = contours(image, part=0.075, plancher=12.0)
+    n, etiquettes, stats, _ = cv2.connectedComponentsWithStats(c, connectivity=8)
+    garde = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT]) >= LONGUEUR_MIN
+    garde[0] = False
+    return np.where(garde[etiquettes], 255, 0).astype(np.uint8)
+
+
+def _proximite(c, sigma):
+    """1 sur un contour, décroît avec la distance."""
+    d = cv2.distanceTransform(255 - c, cv2.DIST_L2, 3)
+    return np.exp(-((np.minimum(d, 100) / sigma) ** 2) / 2).astype(np.float32)
+
+
+def matrice(dx, dy, angle, echelle):
+    """Similitude autour du centre ; angle en degrés, positif = sens horaire à l'écran."""
+    M = cv2.getRotationMatrix2D((LARGEUR / 2, HAUTEUR / 2), -angle, echelle)
+    M[:, 2] += (dx, dy)
+    return M
+
+
+def estimer(repere, image):
+    """Cherche la similitude qui amène les contours `repere` sur ceux de `image`.
+    Renvoie {"dx", "dy", "angle", "echelle", "ecart", "score", "fiable"} : position de l'image
+    actuelle par rapport à celle d'entraînement. score : 0 = hasard, 1 = superposition parfaite."""
+    actuels = contours(image)
+    large = cv2.copyMakeBorder(_proximite(actuels, 3.0), MARGE, MARGE, MARGE, MARGE,
+                               cv2.BORDER_CONSTANT)
+    # 1) recherche grossière : toutes les translations, quelques rotations et échelles
+    meilleur = (-1.0, 0, 0, 0, 1.0)
+    for angle in ANGLES:
+        for echelle in ECHELLES:
+            t = cv2.warpAffine(repere, matrice(0, 0, angle, echelle), (LARGEUR, HAUTEUR))
+            t = (t > 60).astype(np.float32)
+            r = cv2.matchTemplate(large, t, cv2.TM_CCORR) / max(float(t.sum()), 1.0)
+            _, valeur, _, pos = cv2.minMaxLoc(r)
+            if valeur > meilleur[0]:
+                meilleur = (valeur, pos[0] - MARGE, pos[1] - MARGE, angle, echelle)
+    # 2) affinage, paramètre par paramètre, avec un pas de plus en plus petit
+    points = np.argwhere(repere > 0)[:, ::-1].astype(np.float32)
+    if len(points) == 0:
+        raise ValueError("Image de repère sans contour")
+    fine = _proximite(actuels, 1.5)
+
+    def noter(p):
+        M = matrice(*p)
+        q = (points @ M[:, :2].T + M[:, 2]).astype(np.float32)
+        return float(cv2.remap(fine, q[None, :, 0], q[None, :, 1], cv2.INTER_LINEAR).mean())
+
+    p = [float(v) for v in meilleur[1:]]
+    note = noter(p)
+    pas = [1.0, 1.0, 0.4, 0.004]
+    for _ in range(6):
+        for _ in range(10):
+            progres = False
+            for i in range(4):
+                for signe in (1, -1):
+                    q = list(p)
+                    q[i] += signe * pas[i]
+                    n = noter(q)
+                    if n > note:
+                        p, note, progres = q, n, True
+                        break
+            if not progres:
+                break
+        pas = [v / 2 for v in pas]
+    # une image pleine de contours donne une bonne note par hasard : on retire cette part
+    hasard = float(fine.mean())
+    score = max(0.0, (note - hasard) / max(1.0 - hasard, 1e-6))
+    dx, dy, angle, echelle = p
+    M = matrice(*p)
+    ecart = float(np.linalg.norm(_GRILLE @ M[:, :2].T + M[:, 2] - _GRILLE, axis=1).mean())
+    dans_la_plage = abs(dx) <= MARGE and abs(dy) <= MARGE
+    return {"dx": dx, "dy": dy, "angle": angle, "echelle": echelle, "ecart": ecart,
+            "score": score, "fiable": score >= SCORE_MIN and dans_la_plage}
+
+
+def verdict(resultat, seuil=SEUIL_OK):
+    """(texte, couleur BGR, consigne). La consigne dit comment l'IMAGE doit bouger."""
+    if resultat is None:
+        return "calcul...", (200, 200, 200), ""
+    if not resultat["fiable"]:
+        return "INCERTAIN", (170, 170, 170), "trop loin ou image differente : aligner a l'oeil"
+    if resultat["ecart"] <= seuil:
+        return f"OK  ecart {resultat['ecart']:.1f} px", (0, 220, 0), ""
+    couleur = (0, 165, 255) if resultat["ecart"] <= 3 * seuil else (0, 0, 255)
+    consignes = []
+    if abs(resultat["dx"]) >= 1:
+        consignes.append(f"{'gauche' if resultat['dx'] > 0 else 'droite'} {abs(resultat['dx']):.0f}px")
+    if abs(resultat["dy"]) >= 1:
+        consignes.append(f"{'haut' if resultat['dy'] > 0 else 'bas'} {abs(resultat['dy']):.0f}px")
+    if abs(resultat["angle"]) >= 0.3:
+        sens = "anti-horaire" if resultat["angle"] > 0 else "horaire"
+        consignes.append(f"tourner {sens} {abs(resultat['angle']):.1f}deg")
+    zoom = (1 / resultat["echelle"] - 1) * 100
+    if abs(zoom) >= 0.5:
+        consignes.append(f"{'grossir' if zoom > 0 else 'reduire'} {abs(zoom):.1f}%")
+    return f"ecart {resultat['ecart']:.1f} px", couleur, "image: " + ", ".join(consignes)
+
+
+def charger_reperes(reference, noms, dossier=DOSSIER_REPERES):
+    """{camera: (image d'entraînement, contours pour l'estimation, contours affichés)}"""
+    reperes = {}
+    for nom in noms:
+        fichier = Path(dossier) / reference / f"{nom}.png"
+        image = cv2.imread(str(fichier))
+        if image is None:
+            dispo = sorted(p.name for p in Path(dossier).iterdir() if p.is_dir()) \
+                if Path(dossier).is_dir() else []
+            raise SystemExit(f"Repère absent : {fichier} (références disponibles : {dispo or 'aucune'})")
+        reperes[nom] = (image, contours(image), fantomes(image))
+    return reperes
+
+
+def dessiner(nom, image, repere, resultat, superposer=False, seuil=SEUIL_OK):
+    """Vue d'une caméra : image + fantômes, puis deux lignes de texte sous l'image."""
+    reference, _, traits = repere
+    vue = cv2.addWeighted(image, 0.5, reference, 0.5, 0) if superposer else image.copy()
+    if not superposer:
+        vue[cv2.dilate(traits, np.ones((2, 2), np.uint8)) > 0] = MAGENTA
+    texte, couleur, consigne = verdict(resultat, seuil)
+    if consigne.startswith("image:"):
+        # flèche (grossie 3 fois) : sens dans lequel l'image doit se déplacer
+        centre = np.array([LARGEUR // 2, HAUTEUR // 2])
+        bout = centre - 3 * np.array([resultat["dx"], resultat["dy"]])
+        cv2.arrowedLine(vue, tuple(map(int, centre)), tuple(map(int, bout)), couleur, 3, cv2.LINE_AA,
+                        tipLength=0.25)
+    cv2.rectangle(vue, (0, 0), (LARGEUR - 1, HAUTEUR - 1), couleur, 4)
+    bandeau = np.zeros((64, LARGEUR, 3), np.uint8)
+    cv2.putText(bandeau, f"{nom}  {texte}", (8, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.75, couleur, 2,
+                cv2.LINE_AA)
+    cv2.putText(bandeau, consigne, (8, 52), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1,
+                cv2.LINE_AA)
+    return np.vstack([vue, bandeau])
+
+
+def afficher(args):
+    cams = parse_cams(args.cams)
+    noms = [nom for nom, _ in cams]
+    reperes = charger_reperes(args.ref, noms)
+    caps = {nom: ouvrir_camera(i) for nom, i in cams}
+    images, moyennes, resultats = {}, {}, {}
+    seule = [None]                 # caméra affichée en grand (None = toutes)
+    verrou, fin = threading.Lock(), threading.Event()
+
+    def calculer():
+        """Estime l'écart à part, pour que la vidéo reste fluide pendant qu'on règle."""
+        while not fin.is_set():
+            for nom in ([seule[0]] if seule[0] else noms):
+                with verrou:
+                    image = None if nom not in moyennes else moyennes[nom].astype(np.uint8)
+                if image is not None:
+                    resultats[nom] = estimer(reperes[nom][1], image)
+            time.sleep(0.05)
+
+    fil = threading.Thread(target=calculer, daemon=True)
+    fil.start()
+    superposer = False
+    titre = f"recadrage - reference {args.ref}"
+    print(f"Référence « {args.ref} ». s : superposition ; 1-{len(noms)} : une caméra ; 0 : toutes ; "
+          "q : quitter.")
+    try:
+        while True:
+            for nom, cap in caps.items():
+                ok, image = cap.read()
+                if not ok or image.shape[:2] != (HAUTEUR, LARGEUR):
+                    images.pop(nom, None)
+                    with verrou:
+                        moyennes.pop(nom, None)
+                    resultats.pop(nom, None)
+                    continue
+                images[nom] = image
+                with verrou:
+                    if nom not in moyennes:
+                        moyennes[nom] = image.astype(np.float32)
+                    else:                      # moyenne glissante : moins de bruit
+                        cv2.accumulateWeighted(image, moyennes[nom], 0.25)
+            vues = []
+            for nom in ([seule[0]] if seule[0] else noms):
+                if nom in images:
+                    vues.append(dessiner(nom, images[nom], reperes[nom], resultats.get(nom),
+                                         superposer, args.seuil))
+                else:
+                    vide = np.zeros((HAUTEUR + 64, LARGEUR, 3), np.uint8)
+                    cv2.putText(vide, f"{nom} : pas d'image", (150, 240), cv2.FONT_HERSHEY_SIMPLEX,
+                                0.8, (0, 0, 255), 2)
+                    vues.append(vide)
+            grille = np.hstack(vues)
+            echelle = 1.5 if seule[0] else args.echelle
+            if echelle != 1.0:
+                grille = cv2.resize(grille, None, fx=echelle, fy=echelle,
+                                    interpolation=cv2.INTER_AREA if echelle < 1 else cv2.INTER_LINEAR)
+            cv2.imshow(titre, grille)
+            touche = cv2.waitKey(1) & 0xFF
+            if touche == ord("q"):
+                break
+            if touche == ord("s"):
+                superposer = not superposer
+            elif touche == ord("0"):
+                seule[0] = None
+            elif ord("1") <= touche < ord("1") + len(noms):
+                seule[0] = noms[touche - ord("1")]
+    finally:
+        fin.set()
+        fil.join(timeout=5)
+        for cap in caps.values():
+            cap.release()
+        cv2.destroyAllWindows()
+    for nom in noms:
+        print(f"{nom:8} {verdict(resultats.get(nom), args.seuil)[0]}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--cams", nargs="+", required=True, help="nom=index, ex. side=4 top=2 angle45=0")
+    ap.add_argument("--ref", default="echange",
+                    help="position visée : echange (défaut), triangle, rond, poubelle")
+    ap.add_argument("--seuil", type=float, default=SEUIL_OK, help="écart accepté en pixels")
+    ap.add_argument("--echelle", type=float, default=0.6, help="taille d'affichage des 3 caméras")
+    ap.add_argument("--verbeux", action="store_true", help="afficher les messages du décodeur JPEG")
+    args = ap.parse_args()
+    if args.verbeux:
+        afficher(args)
+    else:
+        with stderr_silencieux():
+            afficher(args)
+
+
+if __name__ == "__main__":
+    main()
