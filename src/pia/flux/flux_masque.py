@@ -12,7 +12,7 @@ Prérequis (une fois par démarrage du PC pour modprobe) : voir docs/flux_masque
     pip install pyvirtualcam
 
 Lancement (index des vraies caméras à vérifier à chaque installation) :
-    python flux_masque.py --cams side=2 top=4 angle45=6 --sorties side=10 top=11 angle45=12 \\
+    pia-flux --cams side=2 top=4 angle45=6 --sorties side=10 top=11 angle45=12 \\
                           --forme triangle
 
 Commandes pendant le flux (taper la lettre puis Entrée dans ce terminal, ou dans la fenêtre
@@ -32,13 +32,12 @@ import time
 import cv2
 import numpy as np
 
-import affichage as aff
-from calibration import Calibration
-from conformite import FORMES as NOMS_FORMES
-from conformite import References
-from masquage import (FPS, HAUTEUR, LARGEUR, Masqueur, appliquer_reglages_dossier,
-                      choisir_cible, executer, ouvrir_camera, parse_cams)
-from selection import Selection
+from pia.commun import affichage as aff
+from pia.vision.calibration import Calibration
+from pia.vision.conformite import FORMES as NOMS_FORMES, References
+from pia.vision.masquage import (FPS, HAUTEUR, LARGEUR, Masqueur, appliquer_reglages_dossier,
+                                 choisir_cible, executer, ouvrir_camera, parse_cams)
+from pia.vision.selection import Selection
 
 FORMES = {"t": "triangle", "r": "rond", "h": "hexagone", "e": "etoile", "d": "defaut"}
 SORTIES_DEFAUT = ["side=10", "top=11", "angle45=12"]
@@ -165,7 +164,7 @@ class FluxMasque:
         manquants = [nom for nom, _ in cams if nom not in masqueur.fonds]
         if manquants:
             raise SystemExit(f"Pas de fond pour : {', '.join(manquants)} "
-                             f"(lancez d'abord : python masquage.py capture ...)")
+                             f"(lancez d'abord : pia-masquage capture ...)")
         sans_sortie = [nom for nom, _ in cams if nom not in sorties]
         if sans_sortie:
             raise SystemExit(f"Pas de caméra virtuelle pour : {', '.join(sans_sortie)} (--sorties)")
@@ -493,7 +492,7 @@ def _apercu(flux, echelle, diagnostic=False):
     return appliquer_commande(flux, touche) if touche else True
 
 
-def main(args):
+def lancer(args):
     cams = parse_cams(args.cams)
     sorties = dict(parse_cams(args.sorties))
     verifier_sorties(cams, sorties)
@@ -508,7 +507,7 @@ def main(args):
         print(f"[flux] cible choisie sur '{args.camera_ref}' (forme au contour, taille, couleur)")
         if not calib.a(args.camera_ref):
             print(f"[ATTENTION] '{args.camera_ref}' non calibrée : tailles en pixels, et les autres "
-                  f"caméras retrouvent la cible par sa couleur seulement (python calibration.py cliquer)")
+                  f"caméras retrouvent la cible par sa couleur seulement (pia-calibration cliquer)")
         for nom, _ in cams:
             if nom != args.camera_ref and calib.a(args.camera_ref) and not calib.a(nom):
                 print(f"[ATTENTION] '{nom}' non calibrée : la cible y est retrouvée par sa couleur, "
@@ -516,7 +515,7 @@ def main(args):
         manquantes = [f for f in NOMS_FORMES if refs.modele(f) is None]
         if manquantes:
             print(f"[ATTENTION] formes non apprises, taille non vérifiée : {', '.join(manquantes)} "
-                  f"(python conformite.py apprendre ...)")
+                  f"(pia-conformite apprendre ...)")
     elif forme == "defaut":
         raise SystemExit("--forme defaut demande la caméra du dessus (--camera-ref)")
     flux = FluxMasque(masqueur, cams, sorties, forme=forme, detection_hz=args.detection_hz,
@@ -559,7 +558,7 @@ def main(args):
         print("[flux] un flux caméra s'est arrêté (voir l'erreur ci-dessus).")
 
 
-if __name__ == "__main__":
+def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cams", nargs="+", required=True,
                     help="VRAIES caméras, nom=index (ex. side=2 top=4 angle45=6)")
@@ -583,4 +582,8 @@ if __name__ == "__main__":
                          "orange = effacée, vert = montrée")
     ap.add_argument("--echelle", type=float, default=0.6)
     ap.add_argument("--verbeux", action="store_true", help="afficher les messages du décodeur JPEG")
-    executer(main, ap.parse_args())
+    executer(lancer, ap.parse_args())
+
+
+if __name__ == "__main__":
+    main()

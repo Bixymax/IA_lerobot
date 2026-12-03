@@ -7,12 +7,12 @@ import cv2
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import conformite as C  # noqa: E402
-from calibration import Calibration, calculer_homographie  # noqa: E402
-from flux_masque import FluxMasque  # noqa: E402
-from masquage import Masqueur  # noqa: E402
-from selection import Selection  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from pia.vision import conformite as C  # noqa: E402
+from pia.vision.calibration import Calibration, calculer_homographie  # noqa: E402
+from pia.flux.flux_masque import FluxMasque  # noqa: E402
+from pia.vision.masquage import Masqueur  # noqa: E402
+from pia.vision.selection import Selection  # noqa: E402
 
 H, W = 480, 640
 COULEURS = {"rouge": (45, 45, 200), "orange": (30, 130, 240), "jaune": (40, 205, 225),

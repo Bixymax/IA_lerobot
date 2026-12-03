@@ -12,6 +12,8 @@ Nappe : **rouge = alimentation** (pièces de départ), **vert = déchet** (poube
 
 ## A. Avant de partir de chez soi
 - [ ] `conda activate lerobot && pip install pyvirtualcam` ; `hf auth login --force`
+- [ ] Commandes `pia-*` installées (une fois par PC, depuis le dépôt) :
+      `pip install -e . --no-deps --no-build-isolation`
 - [ ] **N'utiliser QUE le conda `lerobot`** : ne pas activer le `.venv` du projet par-dessus (il masque
       `lerobot`). Les tests se lancent avec `.venv/bin/python -m pytest -q` (pytest n'est pas dans conda).
 - [ ] `./setup_local.sh --sans-sudo` (voir ce qui manque)
@@ -34,35 +36,35 @@ Nappe : **rouge = alimentation** (pièces de départ), **vert = déchet** (poube
 
 ## C. Caméras
 - [ ] **Recadrage, en premier** (flux masqué arrêté, bras au repos), surtout avant de tester un modèle :
-      `python recadrage.py --cams side=$SIDE top=$TOP angle45=$ANGLE45` (`--ref echange` par défaut ;
+      `pia-recadrage --cams side=$SIDE top=$TOP angle45=$ANGLE45` (`--ref echange` par défaut ;
       `triangle`, `rond`, `poubelle`). Déplacer chaque caméra jusqu'à superposer les contours magenta
       (touche `s` : superposition transparente ; `1` `2` `3` : en grand). Viser « OK » (écart ≤ 3 px) ;
       l'écart affiché est une aide, **vérifier à l'oeil** les cadres de la nappe (sur `side` : bord de
       table, traits de scotch, étagère). Puis **scotcher pieds et câbles**. Toute caméra déplacée
       ensuite = fond et calibration à refaire.
-- [ ] `python masquage.py voir --cams side=$SIDE top=$TOP angle45=$ANGLE45` : **vérifier à l'écran
+- [ ] `pia-masquage voir --cams side=$SIDE top=$TOP angle45=$ANGLE45` : **vérifier à l'écran
       que `top` est bien la vue du DESSUS et `side` la vue RASANTE** (inversion constatée en octobre)
 - [ ] Cadrage : toute la zone d'alimentation + la zone d'échange + la poubelle visibles sur `top` ;
       marquer au scotch la position des pieds des caméras
 - [ ] **Éclairage définitif : fermer les stores, éclairage artificiel seul, puis ne plus y toucher.**
       Le soleil qui tourne dans l'après-midi décale les couleurs et les tailles mesurées (constaté :
       fond de 14 h 46 inutilisable à 17 h).
-- [ ] `python masquage.py reglages …` : figer exposition et balance des blancs (touche `q` pour sauver)
+- [ ] `pia-masquage reglages …` : figer exposition et balance des blancs (touche `q` pour sauver)
 
 ## D. Fond et calibration (table vide, bras au repos)
 Faire D, E et F **dans la même heure et la même lumière** (fond, calibration et apprentissage
 doivent correspondre).
-- [ ] `python masquage.py capture …`
+- [ ] `pia-masquage capture …`
 - [ ] Rectangle repère de la nappe mesuré à la règle (A5 = 210 × 148, **confirmé le 2026-11-09**) ;
       `zones_pieces` et `zone_alimentation` renseignées dans `fonds/points_table.json` (déjà fait)
-- [ ] `python calibration.py cliquer …` : cliquer les coins du vert **et** du bleu **et** du rouge
+- [ ] `pia-calibration cliquer …` : cliquer les coins du vert **et** du bleu **et** du rouge
       visibles ; `n` pour un point invisible (le bleu n'est pas visible sur `side`) ;
       puis `voir` : la grille colle à la nappe sur les 3 caméras
-- [ ] `python masquage.py voir …` : toutes les pièces posées disparaissent, pas le bras
+- [ ] `pia-masquage voir …` : toutes les pièces posées disparaissent, pas le bras
 
 ## E. Flux masqué
 - [ ] `sudo modprobe v4l2loopback …` (fait par `setup_local.sh`) ; `v4l2-ctl --list-devices` liste les `*_masque`
-- [ ] **Terminal 1** : `python flux_masque.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 --forme triangle --detection-hz 3`
+- [ ] **Terminal 1** : `pia-flux --cams side=$SIDE top=$TOP angle45=$ANGLE45 --forme triangle --detection-hz 3`
       (sans `--apercu --diagnostic` hors réglage : l'aperçu coûte cher)
 - [ ] **30 img/s** et **< 33 ms** par caméra (atteint le 2026-11-09) ; sinon : `docs/flux_masque.md` (Dépannage)
 - [ ] Plusieurs pièces dans la zone rouge : une seule visible (cadre vert), bras jamais effacé (câbles rouges !)
@@ -74,9 +76,9 @@ doivent correspondre).
 
 ## F. Conformité (nécessaire pour le modèle « poubelle » et pour l'inférence)
 - [ ] `rm fonds/references.json` (les références doivent venir de la lumière d'aujourd'hui)
-- [ ] `python conformite.py apprendre --cam top=$TOP --forme <f>` pour les 4 formes : **10 à 15 positions
+- [ ] `pia-conformite apprendre --cam top=$TOP --forme <f>` pour les 4 formes : **10 à 15 positions
       chacune, DANS LA ZONE ROUGE, répartie partout** (la taille n'est jugée que là où on a appris)
-- [ ] `python conformite.py verifier --cam top=$TOP` **dans la zone rouge** : les 4 formes conformes
+- [ ] `pia-conformite verifier --cam top=$TOP` **dans la zone rouge** : les 4 formes conformes
       sont vertes ; le rond d'une mauvaise couleur et la pièce déformée sont rouges ou orange (LIMITE) ;
       relever `sigma` (un défaut < 3 × sigma n'est pas détectable). `c` enregistre dans `fonds/mesures_v2.csv` : **remplir la colonne `vraie_forme`** (la vérité, connue de vous) pour mesurer les erreurs du logiciel.
 - [ ] **Bilan sur les pièces étalon** (nouveau) : passer CHAQUE pièce étalon seule dans `verifier`, `c`,

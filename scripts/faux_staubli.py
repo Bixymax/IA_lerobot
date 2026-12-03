@@ -11,9 +11,9 @@ import socket
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from echange_tcp import ACK_DONE, ACK_END, ACK_NOTDONE, GET_QUERY, GET_RESPOND, PORT  # noqa: E402
-from echange_tcp import Decoupeur, encoder  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from pia.cellule.echange_tcp import (ACK_DONE, ACK_END, ACK_NOTDONE, GET_QUERY,  # noqa: E402
+                                     GET_RESPOND, PORT, Decoupeur, encoder)
 
 CHOIX = {"e": "Etoile", "c": "Cercle", "t": "Triangle", "h": "Hexagone"}
 

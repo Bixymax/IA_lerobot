@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import echange_tcp as E  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from pia.cellule import echange_tcp as E  # noqa: E402
 
 
 # --------------------------------------------------------------------------- #

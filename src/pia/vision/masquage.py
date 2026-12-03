@@ -7,12 +7,12 @@ changent d'une installation à l'autre, seul l'argument --cams change, pas les f
 
 Usage (adaptez les index à l'installation du jour : voir `v4l2-ctl --list-devices`) :
   0) Régler exposition et balance des blancs (une fois, éclairage définitif) :
-       python masquage.py reglages --cams side=4 top=2 angle45=0 --out fonds/
+       pia-masquage reglages --cams side=4 top=2 angle45=0 --out fonds/
      -> 's' pour sauvegarder dans fonds/reglages.json, 'q' pour sauvegarder et quitter
   1) Table vide, bras en position de repos, même éclairage :
-       python masquage.py capture --cams side=4 top=2 angle45=0 --out fonds/
+       pia-masquage capture --cams side=4 top=2 angle45=0 --out fonds/
   2) Contrôler le masquage en direct (efface TOUTES les pièces) :
-       python masquage.py voir --cams side=4 top=2 angle45=0 --fonds fonds/
+       pia-masquage voir --cams side=4 top=2 angle45=0 --fonds fonds/
   3) Dans vos scripts d'enregistrement ET d'inférence, AVANT d'ouvrir les caméras :
        indices = {"side": 4, "top": 2, "angle45": 0}
        appliquer_reglages_dossier("fonds/", indices)
@@ -21,7 +21,7 @@ Usage (adaptez les index à l'installation du jour : voir `v4l2-ctl --list-devic
        image = masqueur.effacer("top", frame, non_cibles, boites_protegees=[cible["boite"]],
                                 entree_rgb=True)
   Ancien format (fond_cam0.png, reglages.json par index) -> migration unique :
-       python masquage.py migrer --out fonds/ --cams side=4 top=2 angle45=0
+       pia-masquage migrer --out fonds/ --cams side=4 top=2 angle45=0
 
 Les mêmes réglages doivent servir pour la capture du fond, l'enregistrement des épisodes
 et l'inférence, sinon le fond de référence ne correspond plus aux images.
@@ -39,7 +39,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-import affichage as aff
+from pia.commun import affichage as aff
 
 
 @contextmanager
@@ -78,7 +78,7 @@ SEUIL_CHROMA = 15  # écart de couleur (Lab) mini avec la table pour qu'un pixel
                    # un ensemble changé n'est effacé que s'il contient de tels pixels (= une pièce)
 
 # Détecteur PROVISOIRE (avant YOLO) : forme déduite de la teinte H (OpenCV : 0-179, rouge = 0 ou 179).
-# A VÉRIFIER sur vos pièces avec `flux_masque.py --diagnostic --ancien-detecteur` (teinte h=..).
+# A VÉRIFIER sur vos pièces avec `pia-flux --diagnostic --ancien-detecteur` (teinte h=..).
 TEINTES = [("triangle", 0, 10), ("triangle", 165, 179),    # rouge
            ("rond", 11, 22),                                # orange
            ("hexagone", 23, 38),                            # jaune
@@ -367,7 +367,7 @@ def commande_capture(args):
         print(f"Caméra {nom} : fond enregistré -> {out / f'fond_{nom}.png'}")
     if echecs_cameras:
         print(f"\nCaméras sans fond : {', '.join(echecs_cameras)}. Relancez seulement celles-ci, "
-              f"par exemple : python masquage.py capture --cams {echecs_cameras[0]}=<index> "
+              f"par exemple : pia-masquage capture --cams {echecs_cameras[0]}=<index> "
               f"--out {out}/")
 
 
@@ -633,7 +633,7 @@ def commande_voir(args):
     cv2.destroyAllWindows()
 
 
-if __name__ == "__main__":
+def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--verbeux", action="store_true",
                     help="afficher aussi les messages du décodeur JPEG ('Corrupt JPEG data...'), "
@@ -665,3 +665,7 @@ if __name__ == "__main__":
 
     a = ap.parse_args()
     executer(a.fn, a)
+
+
+if __name__ == "__main__":
+    main()

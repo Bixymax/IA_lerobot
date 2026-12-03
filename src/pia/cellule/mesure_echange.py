@@ -21,8 +21,8 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
-from conformite import COULEUR_ATTENDUE, distances_forme, juger, mesurer, segmenter
-from masquage import SEUIL_DIFF
+from pia.vision.conformite import COULEUR_ATTENDUE, distances_forme, juger, mesurer, segmenter
+from pia.vision.masquage import SEUIL_DIFF
 
 # nombre de répétitions du contour sur un tour (le triangle : voir pointe_triangle)
 SYMETRIE = {"triangle": 3, "etoile": 5, "hexagone": 6}

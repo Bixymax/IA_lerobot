@@ -25,8 +25,8 @@ import threading
 import cv2
 import numpy as np
 
-from masquage import SEUIL_DIFF
-from conformite import analyser, couleur_par_teinte, juger, mediane_mesures
+from pia.vision.conformite import analyser, couleur_par_teinte, juger, mediane_mesures
+from pia.vision.masquage import SEUIL_DIFF
 
 MODES = ("triangle", "rond", "hexagone", "etoile", "defaut", "manuel")
 

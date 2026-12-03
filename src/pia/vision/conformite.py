@@ -13,12 +13,12 @@ nominales : la mesure dépend de la caméra (angle, flou, côtés visibles de la
 est le même pour les pièces OK et défectueuses.
 
 Usage (caméra du dessus ; index du jour : v4l2-ctl --list-devices) :
-  0) Prérequis : fond (masquage.py capture) et calibration (calibration.py cliquer).
+  0) Prérequis : fond (pia-masquage capture) et calibration (pia-calibration cliquer).
   1) Apprendre chaque forme OK : poser 1 à 4 pièces OK de cette forme, espace, les déplacer,
      espace, ... (8 à 15 échantillons par forme, répartis sur toute la zone d'alimentation) :
-       python conformite.py apprendre --cam top=4 --forme etoile
+       pia-conformite apprendre --cam top=4 --forme etoile
   2) Vérifier en direct, avec des pièces OK et défectueuses :
-       python conformite.py verifier --cam top=4
+       pia-conformite verifier --cam top=4
      Chaque pièce affiche forme, diamètre, écart à la référence et verdict. « sigma » = dispersion
      de la mesure sur les 30 dernières images : un défaut plus petit que ~3 sigma n'est pas
      détectable de façon fiable. c = ajouter les mesures dans fonds/mesures.csv (pour le rapport).
@@ -34,10 +34,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-import affichage as aff
-from calibration import Calibration
-from masquage import (Masqueur, appliquer_reglages_dossier, executer, ouvrir_camera,
-                      parse_cams)
+from pia.commun import affichage as aff
+from pia.vision.calibration import Calibration
+from pia.vision.masquage import (Masqueur, appliquer_reglages_dossier, executer, ouvrir_camera,
+                                 parse_cams)
 
 FORMES = ["triangle", "rond", "hexagone", "etoile"]
 COULEUR_ATTENDUE = {"triangle": "rouge", "rond": "orange", "hexagone": "jaune", "etoile": "vert"}
@@ -499,11 +499,11 @@ def _preparer(args):
     appliquer_reglages_dossier(args.fonds, {nom: idx})
     masqueur = Masqueur.charger(args.fonds)
     if nom not in masqueur.fonds:
-        raise SystemExit(f"Pas de fond pour {nom} : python masquage.py capture --cams {nom}={idx}")
+        raise SystemExit(f"Pas de fond pour {nom} : pia-masquage capture --cams {nom}={idx}")
     calib = Calibration.charger(args.fonds)
     if not calib.a(nom):
         print(f"[ATTENTION] {nom} n'est pas calibrée : tailles en PIXELS, qui varient avec la "
-              f"position. Lancez : python calibration.py cliquer --cams {nom}={idx}")
+              f"position. Lancez : pia-calibration cliquer --cams {nom}={idx}")
     return nom, ouvrir_camera(idx), masqueur, calib, References.charger(args.fonds)
 
 
@@ -664,7 +664,7 @@ def commande_verifier(args):
         cv2.destroyAllWindows()
 
 
-if __name__ == "__main__":
+def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--verbeux", action="store_true", help="messages du décodeur JPEG")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -684,3 +684,7 @@ if __name__ == "__main__":
     v.set_defaults(fn=commande_verifier)
     args = ap.parse_args()
     executer(args.fn, args)
+
+
+if __name__ == "__main__":
+    main()

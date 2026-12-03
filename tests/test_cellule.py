@@ -6,15 +6,15 @@ import cv2
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import cellule as K  # noqa: E402
-import echange_tcp as E  # noqa: E402
-import mesure_echange as M  # noqa: E402
-from calibration import Calibration  # noqa: E402
-from flux_masque import FluxMasque  # noqa: E402
-from masquage import Masqueur  # noqa: E402
-from selection import Selection  # noqa: E402
+from pia.cellule import cellule as K  # noqa: E402
+from pia.cellule import echange_tcp as E  # noqa: E402
+from pia.cellule import mesure_echange as M  # noqa: E402
+from pia.vision.calibration import Calibration  # noqa: E402
+from pia.flux.flux_masque import FluxMasque  # noqa: E402
+from pia.vision.masquage import Masqueur  # noqa: E402
+from pia.vision.selection import Selection  # noqa: E402
 from test_conformite import OK, H, W, _scene, _table, refs  # noqa: E402,F401
 
 # caméra « top » synthétique à 1 mm par pixel (comme au local) ; pièces de 28 mm
@@ -40,7 +40,7 @@ def vision(refs_, **options):
 @pytest.fixture(scope="module")
 def refs_1mm():
     """Références apprises à 1 mm/px, pièces de la taille réelle."""
-    import conformite as C
+    from pia.vision import conformite as C
     r = C.References()
     m = Masqueur({"top": _table(0)})
     for k, (x, y) in enumerate([(60, 80), (200, 90), (120, 200), (60, 330), (220, 360),

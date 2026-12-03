@@ -1,0 +1,34 @@
+# Projet Python de la cellule de tri P-IA.
+# Installation (une fois par PC, environnement conda `lerobot` actif, depuis la racine du dépôt) :
+#     pip install -e . --no-deps --no-build-isolation
+# -e : le code reste dans src/ (une modification est prise en compte sans réinstaller).
+# Aucune dépendance n'est déclarée : OpenCV, numpy, LeRobot viennent de l'environnement conda et ne
+# sont jamais touchés. --no-build-isolation : utilise le setuptools déjà installé (pas d'Internet).
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pia"
+version = "0.1.0"
+description = "Cellule de tri P-IA : vision, flux masqué, dialogue avec le Stäubli, SO-101"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+pia-masquage = "pia.vision.masquage:main"
+pia-calibration = "pia.vision.calibration:main"
+pia-conformite = "pia.vision.conformite:main"
+pia-recadrage = "pia.vision.recadrage:main"
+pia-flux = "pia.flux.flux_masque:main"
+pia-cellule = "pia.cellule.cellule:main"
+pia-echange = "pia.cellule.echange_tcp:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

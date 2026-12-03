@@ -35,7 +35,7 @@ v4l2-ctl --list-devices          # doit lister side_masque, top_masque, angle45_
 
 Les numéros 10, 11 et 12 sont choisis loin des vraies caméras (0 à 7) pour ne jamais les
 croiser. `exclusive_caps=1` : la caméra virtuelle n'apparaît comme webcam que lorsque le flux
-tourne, donc **lancer `flux_masque.py` avant LeRobot**.
+tourne, donc **lancer `pia-flux` avant LeRobot**.
 
 ## À chaque séance
 
@@ -51,14 +51,14 @@ dans cette liste (10, 11, 12) : ne pas les confondre.
 ### 2. Réglages caméra et fond (si l'installation a bougé)
 
 ```bash
-python masquage.py reglages --cams side=$SIDE top=$TOP angle45=$ANGLE45 --out fonds/
-python masquage.py capture  --cams side=$SIDE top=$TOP angle45=$ANGLE45 --out fonds/    # table vide
+pia-masquage reglages --cams side=$SIDE top=$TOP angle45=$ANGLE45 --out fonds/
+pia-masquage capture  --cams side=$SIDE top=$TOP angle45=$ANGLE45 --out fonds/    # table vide
 ```
 
 ### 3. Terminal 1 : le flux masqué (le laisser tourner)
 
 ```bash
-python flux_masque.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 --forme triangle
+pia-flux --cams side=$SIDE top=$TOP angle45=$ANGLE45 --forme triangle
 ```
 
 Commandes à taper dans ce terminal (lettre puis Entrée) :
@@ -149,7 +149,7 @@ Avec le Stäubli de P-Robo, `cellule.py` remplace le terminal 1 : il choisit la 
 | `Impossible d'ouvrir la caméra virtuelle /dev/video10` | module non chargé | `sudo modprobe v4l2loopback ...` (ci-dessus) |
 | LeRobot : `failed to set fourcc` | `fourcc: MJPG` resté dans la commande | retirer `fourcc` pour les caméras virtuelles |
 | LeRobot : `failed to set fps=30` | la caméra virtuelle annonce un autre fps | `v4l2loopback-ctl set-fps /dev/video10 30` (idem 11, 12 ; anciennes versions : `set-fps 30 /dev/video10`), ou retirer `fps: 30` de la caméra |
-| LeRobot : `Failed to open` / caméra 10 introuvable | flux pas encore lancé (`exclusive_caps=1`) | lancer `flux_masque.py` d'abord |
+| LeRobot : `Failed to open` / caméra 10 introuvable | flux pas encore lancé (`exclusive_caps=1`) | lancer `pia-flux` d'abord |
 | 15 img/s même avec `--sans-masquage` (0 ms de traitement) | `CAP_PROP_BUFFERSIZE = 1` : avec les C310, V4L2 divise le débit par deux | corrigé (2 tampons) ; vérifier avec un test de lecture seule des caméras (30 img/s attendus) |
 | 26-27 img/s sur `top` avec masquage | la détection (35 ms) bloquait la boucle de l'image | corrigé : détection dans un fil à part (`asynchrone=True`) ; l'effacement ne coûte que ~6 ms |
 | Une pièce de la zone rouge n'est plus détectée, grande zone « différente du fond » | la lumière a dérivé depuis la capture du fond (soleil, store) : un côté de la table diffère partout | corrigé en partie (gain de lumière **local**) ; surtout : lumière stable, puis refaire `reglages`, `capture` du fond et `apprendre` |
@@ -158,7 +158,7 @@ Avec le Stäubli de P-Robo, `cellule.py` remplace le terminal 1 : il choisit la 
 | `Device or resource busy` | une vraie caméra ouverte par deux programmes | n'ouvrir les vraies caméras que dans le flux |
 | Flux < 30 img/s | caméra **ou** traitement : lancer avec `--sans-masquage` (ou `b` + Entrée) : si c'est toujours ~15 img/s, c'est la caméra (exposition manuelle trop longue : `exposure_time_absolute` ≤ 300 dans `reglages.json`, ou plus de lumière) ; si c'est 30, c'est le traitement | exposition / lumière, ou `--detection-hz 3`, fermer l'aperçu, moins de pièces |
 | Une pièce sombre (vert foncé, rouge foncé) reste visible sur `side` dans sa boîte orange | sa face noire était prise pour le bras | corrigé : une zone sombre entièrement dans la boîte d'une pièce est effacée avec elle |
-| Des pièces visibles sur `side` mais sans aucune boîte | le fond ne correspond plus à l'image (caméra bougée, pièces posées contre le bord de la table) : tout le bord de table « change » et forme une zone trop grande | refaire le fond : `python masquage.py capture --cams side=4 top=2 angle45=0` (table vide) |
+| Des pièces visibles sur `side` mais sans aucune boîte | le fond ne correspond plus à l'image (caméra bougée, pièces posées contre le bord de la table) : tout le bord de table « change » et forme une zone trop grande | refaire le fond : `pia-masquage capture --cams side=4 top=2 angle45=0` (table vide) |
 | `INDISPONIBLE` sur une caméra alors que la pièce est là (elle est effacée) | forme devinée d'après la teinte `h`, qui change d'une caméra à l'autre (lumière, balance des blancs) : le triangle rouge est pris pour un rond orange | `--diagnostic` : le terminal affiche `[diag] top : rond h=12, ...` à chaque changement ; lire le `h=` de la pièce, puis ajuster `TEINTES` dans `masquage.py` (rouge : 0-10 et 165-179, orange : 11-22) |
 | Une pièce clignote (réapparaît une fraction de seconde) | le détecteur la rate de temps en temps | déjà atténué : une pièce reste effacée 4 détections après sa dernière vue, sa forme est votée sur 5 détections, la cible ne change pas tant qu'elle est valable. Si ça persiste : `--detection-hz 8` |
 | Le bras ou ses câbles rouges sont effacés | pris pour une pièce rouge | le signaler : seuils à ajuster dans `masquage.py` |

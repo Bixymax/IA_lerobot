@@ -10,3 +10,5 @@ __pycache__/
 dataset/
 .venv/
 local.env
+*.egg-info/
+build/

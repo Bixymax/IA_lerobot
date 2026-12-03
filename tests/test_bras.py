@@ -7,8 +7,8 @@ from types import SimpleNamespace as N
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import bras as B  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from pia.robot import bras as B  # noqa: E402
 
 
 class Robot:

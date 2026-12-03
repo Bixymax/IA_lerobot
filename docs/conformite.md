@@ -151,30 +151,30 @@ démarrage).
 
 ```bash
 # 1. Réglages caméra et fond (table vide) — inchangé
-python masquage.py reglages --cams side=$SIDE top=$TOP angle45=$ANGLE45 --out fonds/
-python masquage.py capture  --cams side=$SIDE top=$TOP angle45=$ANGLE45 --out fonds/
+pia-masquage reglages --cams side=$SIDE top=$TOP angle45=$ANGLE45 --out fonds/
+pia-masquage capture  --cams side=$SIDE top=$TOP angle45=$ANGLE45 --out fonds/
 
 # 2. Calibration (une fois, puis dès qu'une caméra bouge)
 #    Au premier lancement, fonds/points_table.json est créé avec les 4 coins du rectangle vert
 #    (A5 supposé : 210 x 148 mm). MESUREZ-LE À LA RÈGLE et corrigez si besoin.
 #    Ajoutez des coins d'autres rectangles (mm, même origine) si side ou angle45 ne voient pas
 #    bien le rectangle vert : 4 points visibles minimum par caméra.
-python calibration.py cliquer --cams top=$TOP side=$SIDE angle45=$ANGLE45
-python calibration.py voir    --cams top=$TOP side=$SIDE angle45=$ANGLE45   # la grille doit coller à la nappe
+pia-calibration cliquer --cams top=$TOP side=$SIDE angle45=$ANGLE45
+pia-calibration voir    --cams top=$TOP side=$SIDE angle45=$ANGLE45   # la grille doit coller à la nappe
 
 # 3. Apprentissage des pièces OK (une commande par forme ; q = sauver)
 #    1 à 4 pièces OK de la forme à la fois, espace, les déplacer, espace... 8 à 15 échantillons,
 #    répartis sur toute la zone d'alimentation, bras hors du champ.
-python conformite.py apprendre --cam top=$TOP --forme etoile
-python conformite.py apprendre --cam top=$TOP --forme hexagone
-python conformite.py apprendre --cam top=$TOP --forme triangle
-python conformite.py apprendre --cam top=$TOP --forme rond
+pia-conformite apprendre --cam top=$TOP --forme etoile
+pia-conformite apprendre --cam top=$TOP --forme hexagone
+pia-conformite apprendre --cam top=$TOP --forme triangle
+pia-conformite apprendre --cam top=$TOP --forme rond
 
 # 4. Vérification avec des pièces OK ET défectueuses (c = enregistrer dans fonds/mesures_v2.csv)
-python conformite.py verifier --cam top=$TOP
+pia-conformite verifier --cam top=$TOP
 
 # 5. Flux masqué pour l'enregistrement (voir docs/flux_masque.md)
-python flux_masque.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 --forme triangle --apercu --diagnostic
+pia-flux --cams side=$SIDE top=$TOP angle45=$ANGLE45 --forme triangle --apercu --diagnostic
 ```
 
 Avec `--apercu --diagnostic`, chaque pièce est encadrée : vert = cible, orange = effacée,

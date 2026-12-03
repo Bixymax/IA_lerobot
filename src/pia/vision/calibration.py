@@ -17,13 +17,13 @@ voit pas bien le rectangle vert : il faut au moins 4 points visibles par caméra
 
 Usage (index du jour : v4l2-ctl --list-devices) :
   1) Cliquer les repères, caméra par caméra :
-       python calibration.py cliquer --cams top=4 side=2 angle45=6
+       pia-calibration cliquer --cams top=4 side=2 angle45=6
      clic gauche = placer le point demandé, n = point invisible (passer), z = annuler,
      Entrée = valider (4 points mini), q = abandonner cette caméra
   2) Contrôler : une grille tous les 20 mm est dessinée sur la table de chaque caméra
-       python calibration.py voir --cams top=4 side=2 angle45=6
+       pia-calibration voir --cams top=4 side=2 angle45=6
 
-A refaire si une caméra bouge (comme le fond : python masquage.py capture ...).
+A refaire si une caméra bouge (comme le fond : pia-masquage capture ...).
 Résultat : fonds/calibration.json (propre à l'installation, non versionné).
 """
 import argparse
@@ -33,9 +33,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-import affichage as aff
-from masquage import (HAUTEUR, LARGEUR, appliquer_reglages_dossier, executer, ouvrir_camera,
-                      parse_cams)
+from pia.commun import affichage as aff
+from pia.vision.masquage import (HAUTEUR, LARGEUR, appliquer_reglages_dossier, executer,
+                                 ouvrir_camera, parse_cams)
 
 POINTS_FICHIER = "points_table.json"
 CALIB_FICHIER = "calibration.json"
@@ -313,7 +313,7 @@ def commande_voir(args):
     cv2.destroyAllWindows()
 
 
-if __name__ == "__main__":
+def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--verbeux", action="store_true", help="messages du décodeur JPEG")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -329,3 +329,7 @@ if __name__ == "__main__":
     v.set_defaults(fn=commande_voir)
     a = ap.parse_args()
     executer(a.fn, a)
+
+
+if __name__ == "__main__":
+    main()

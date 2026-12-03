@@ -16,7 +16,7 @@ l'envoi des coordonnées et son ACK. Règle d'or : au moindre doute, on ne débl
     STAUBLI      coordonnées envoyées ; le SO-101 reste immobile jusqu'à l'ACK
 
 Essai sans caméra ni bras, avec des coordonnées FIXES (remplace Hercules) :
-    python echange_tcp.py --port 5000
+    pia-echange --port 5000
 """
 import argparse
 import math

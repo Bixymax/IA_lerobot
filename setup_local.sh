@@ -21,6 +21,8 @@ for mod in lerobot cv2 numpy pyvirtualcam; do
                  *) ko "python : $mod manquant";; esac
   fi
 done
+if command -v pia-cellule >/dev/null && "$PY" -c "import pia" 2>/dev/null; then ok "commandes pia-*"
+else ko "commandes pia-* absentes -> pip install -e . --no-deps --no-build-isolation (depuis le dépôt)"; fi
 "$PY" -c "import pytest" 2>/dev/null && ok "pytest" || info "pytest absent (tests : pip install pytest)"
 for cmd in v4l2-ctl lerobot-record lerobot-rollout lerobot-find-cameras; do
   command -v $cmd >/dev/null && ok "$cmd" || ko "$cmd introuvable"
@@ -51,7 +53,7 @@ for e in "${CAMS[@]}"; do
 done
 if [[ ${#VRAIES[@]} -ge 3 ]]; then ok "${#VRAIES[@]} caméras de capture : index ${VRAIES[*]}"
 else ko "${#VRAIES[@]} caméra(s) trouvée(s) au lieu de 3 : vérifier les câbles USB"; fi
-info "ordre suggéré (à CONFIRMER à l'écran : python masquage.py voir ...) : $(printf '%s ' "${VRAIES[@]}")"
+info "ordre suggéré (à CONFIRMER à l'écran : pia-masquage voir ...) : $(printf '%s ' "${VRAIES[@]}")"
 [[ -d /dev/v4l/by-path ]] && info "astuce : /dev/v4l/by-path/ reste stable si les caméras restent sur les mêmes ports USB"
 
 echo "== 5. Bras (ports série)"

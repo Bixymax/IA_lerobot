@@ -6,8 +6,8 @@ Il affiche en direct chaque caméra avec les contours fantômes (magenta) de la 
 d'entraînement, et estime l'écart restant. Il ne touche ni aux réglages des caméras, ni à
 fonds/, ni au masquage.
 
-  python recadrage.py --cams side=$SIDE top=$TOP angle45=$ANGLE45
-  python recadrage.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 --ref triangle
+  pia-recadrage --cams side=$SIDE top=$TOP angle45=$ANGLE45
+  pia-recadrage --cams side=$SIDE top=$TOP angle45=$ANGLE45 --ref triangle
 
 Touches (fenêtre au premier plan) :
   s        contours seuls <-> superposition transparente de l'image d'entraînement
@@ -30,10 +30,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-import affichage as aff
-from masquage import HAUTEUR, LARGEUR, executer, ouvrir_camera, parse_cams
+from pia import RACINE
+from pia.commun import affichage as aff
+from pia.vision.masquage import HAUTEUR, LARGEUR, executer, ouvrir_camera, parse_cams
 
-DOSSIER_REPERES = Path(__file__).resolve().parent / "reperes"
+DOSSIER_REPERES = RACINE / "reperes"
 MARGE = 80                    # décalage maximal cherché (px)
 ANGLES = range(-4, 5)         # rotations essayées (degrés)
 ECHELLES = (0.97, 0.98, 0.99, 1.0, 1.01, 1.02, 1.03)

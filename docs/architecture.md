@@ -87,6 +87,6 @@ données : une seule pièce visible.
 - **Défauts** : choix des mesures (taille en mm, couleur Lab, forme au contour) plutôt que YOLO :
   un défaut de taille subtil ne se voit pas sur l'apparence, il se mesure ; et les références
   s'apprennent avec quelques pièces OK, sans étiqueter de dataset. Reste à mesurer la dispersion
-  réelle avec les pièces défectueuses (`conformite.py verifier`).
+  réelle avec les pièces défectueuses (`pia-conformite verifier`).
 - **LeRobot remet-il les contrôles caméra à zéro ?** À vérifier avec `v4l2-ctl --get-ctrl`
   pendant un enregistrement.

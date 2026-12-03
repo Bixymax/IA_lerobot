@@ -7,8 +7,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import masquage  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from pia.vision import masquage  # noqa: E402
 
 H, W = 480, 640
 # couleurs BGR proches des vraies pièces

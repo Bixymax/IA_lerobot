@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bilan du logiciel de conformité sur vos pièces connues.
 
-Lecture de fonds/mesures_v2.csv (écrit par `conformite.py verifier`, touche c). Avant de lancer :
+Lecture de fonds/mesures_v2.csv (écrit par `pia-conformite verifier`, touche c). Avant de lancer :
 remplir à la main les colonnes
   vraie_forme : triangle / rond / hexagone / etoile   (la vérité, connue de vous)
   vraie_etat  : ok / defaut                           (la vérité, connue de vous)

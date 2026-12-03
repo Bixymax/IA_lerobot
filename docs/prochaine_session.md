@@ -21,15 +21,15 @@
 **Au local, dans l'ordre**
 1. [ ] `nvidia-smi` répond ; `conda activate lerobot` seul ; `./setup_local.sh` ; `local.env` à jour ;
        `source local.env`
-2. [ ] **Recadrage en premier** : `python recadrage.py --cams side=$SIDE top=$TOP angle45=$ANGLE45`
+2. [ ] **Recadrage en premier** : `pia-recadrage --cams side=$SIDE top=$TOP angle45=$ANGLE45`
        (référence « échange »), puis scotcher pieds et câbles, surtout `side` et `angle45`. Ensuite
-       seulement `masquage.py voir` et la suite, comme d'habitude
+       seulement `pia-masquage voir` et la suite, comme d'habitude
 3. [ ] **`top` doit être gris, pas rose** (voir « Séance du 2026-11-26 »), à contrôler avant le fond puis
        à chaque lancement du flux
 4. [ ] Réglages, fond, calibration (coins bleus sur `top`), références ×4 (checklist C à F)
 5. [ ] Modèle « échange » : flux (terminal 1), puis, bras au repos et main près de l'alimentation :
        ```bash
-       python flux_masque.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 --forme triangle --detection-hz 3
+       pia-flux --cams side=$SIDE top=$TOP angle45=$ANGLE45 --forme triangle --detection-hz 3
        ./scripts/rollout_echange.sh --robot.max_relative_target=45
        ```
        Aucun avertissement « Control loop is running slower » persistant.
@@ -46,6 +46,15 @@
 
 **À décider** : inscrire 45 dans `scripts/rollout_echange.sh` (il contient encore 10) après un essai
 réussi.
+
+## Travail à la maison du 2026-12-03 (suite) : nouvelle structure du code (branche `structure-src`)
+
+- Code rangé dans `src/pia/` (vision, flux, cellule, robot, commun). Commandes : `pia-masquage`,
+  `pia-calibration`, `pia-conformite`, `pia-recadrage`, `pia-flux`, `pia-cellule`, `pia-echange`.
+- Déjà installé sur ce PC dans `lerobot` (`pip install -e . --no-deps --no-build-isolation` : seul le
+  paquet `pia` a été ajouté, les autres paquets sont identiques, `pip check` sans erreur).
+- **En cas de souci au local** : `git switch recadrage-cameras`, puis les anciennes commandes
+  (`python cellule.py ...`). Les commandes `pia-*` ne marchent alors plus (normal).
 
 ## Travail à la maison du 2026-12-03 : recadrage des caméras (non essayé avec les vraies caméras)
 
@@ -112,7 +121,7 @@ prise (surtout « échange » ; les triangles sont les plus durs). Les caméras 
 - **Jeton HF collé dans le chat** : à révoquer et recréer.
 - **Dataset poubelle à continuer** (47 épisodes existent, poussés le 16). Prévu : `--forme defaut`, repo_id
   `Bixymax/so101_masque_poubelle_3`, tâche « Prendre la pièce défectueuse visible et la mettre dans la zone
-  poubelle ». **Avant : screening** (`conformite.py verifier`, pièces étalon, `c`, remplir `vraie_forme` /
+  poubelle ». **Avant : screening** (`pia-conformite verifier`, pièces étalon, `c`, remplir `vraie_forme` /
   `vraie_etat`, `scripts/bilan_formes.py`) : aucune bonne pièce classée défectueuse, la lumière a changé.
 - Pièges de la séance : un `(.venv)` actif masque `lerobot` ; commande `lerobot-record` collée sur plusieurs
   lignes = « Missing required field `dataset` » ; une seule ligne, sans `\`.

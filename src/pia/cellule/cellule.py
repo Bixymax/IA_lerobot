@@ -10,9 +10,9 @@ cellule.py - communication avec le Stäubli, flux masqué, modèle et mesure. Au
      coordonnées sont envoyées (GET-Respond). Le SO-101 ne doit plus bouger.
   4. ACK du Stäubli : la cellule répond ACK-End et redevient libre.
 
-Lancement (remplace flux_masque.py, qui ne doit pas tourner en même temps) :
+Lancement (remplace pia-flux, qui ne doit pas tourner en même temps) :
     source local.env
-    python cellule.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 --pas-max 45
+    pia-cellule --cams side=$SIDE top=$TOP angle45=$ANGLE45 --pas-max 45
 
 Touches (dans la fenêtre d'aperçu, ou lettre + Entrée dans ce terminal) :
     o = j'ai vérifié : le Stäubli est hors de la zone (au démarrage ou après un blocage)
@@ -46,17 +46,17 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-import affichage as aff
-from bras import MODELES, BrasDistant
-from calibration import Calibration, charger_points
-from conformite import FORMES, References
-from echange_tcp import (BLOQUE, FORMES_ROBOT, LIBRE, NOMS_ROBOT, PORT, PREPARATION, STAUBLI,
-                         ServeurEchange)
-from flux_masque import SORTIES_DEFAUT, FluxMasque, verifier_sorties
-from masquage import Masqueur, appliquer_reglages_dossier, executer, parse_cams
-from mesure_echange import (SYMETRIE, Releve, RepereEchange, VisionEchange, correspond,
-                            orientation)
-from selection import Selection
+from pia.cellule.echange_tcp import (BLOQUE, FORMES_ROBOT, LIBRE, NOMS_ROBOT, PORT, PREPARATION,
+                                     STAUBLI, ServeurEchange)
+from pia.cellule.mesure_echange import (Releve, RepereEchange, SYMETRIE, VisionEchange, correspond,
+                                        orientation)
+from pia.commun import affichage as aff
+from pia.flux.flux_masque import FluxMasque, SORTIES_DEFAUT, verifier_sorties
+from pia.robot.bras import BrasDistant, MODELES
+from pia.vision.calibration import Calibration, charger_points
+from pia.vision.conformite import FORMES, References
+from pia.vision.masquage import Masqueur, appliquer_reglages_dossier, executer, parse_cams
+from pia.vision.selection import Selection
 
 PROGRAMMES_BRAS = {"lerobot-rollout", "lerobot-record", "lerobot-teleoperate", "lerobot-replay",
                    "lerobot-calibrate"}
@@ -643,7 +643,7 @@ def composer(flux, cellule, evenements, echelle=0.7):
 
 
 # --------------------------------------------------------------------------- #
-def main(args):
+def lancer(args):
     # Par défaut OpenCV lance un fil par cœur pour chaque petite opération : trois flux caméra
     # occupaient ~5 cœurs en attente et ralentissaient la boucle du bras. 2 fils : même durée.
     cv2.setNumThreads(2)
@@ -674,7 +674,7 @@ def main(args):
               "positions décalées de quelques mm")
     manquantes = [f for f in FORMES if refs.modele(f) is None]
     if manquantes:
-        print(f"[ATTENTION] formes non apprises : {', '.join(manquantes)} (conformite.py apprendre)")
+        print(f"[ATTENTION] formes non apprises : {', '.join(manquantes)} (pia-conformite apprendre)")
     selection = Selection(masqueur, calib, refs, camera_ref=args.camera_ref)
     flux = FluxMasque(masqueur, cams, sorties, forme=None, detection_hz=args.detection_hz,
                       selection=selection, asynchrone=True)
@@ -810,5 +810,9 @@ def analyseur():
     return ap
 
 
+def main():
+    executer(lancer, analyseur().parse_args())
+
+
 if __name__ == "__main__":
-    executer(main, analyseur().parse_args())
+    main()

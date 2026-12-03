@@ -5,8 +5,8 @@ import cv2
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import recadrage as r  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from pia.vision import recadrage as r  # noqa: E402
 
 
 def scene(graine=0):

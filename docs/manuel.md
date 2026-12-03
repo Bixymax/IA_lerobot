@@ -67,7 +67,7 @@ lerobot-teleoperate \
 Terminal 1, à laisser tourner :
 
 ```bash
-python flux_masque.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 --forme triangle --apercu
+pia-flux --cams side=$SIDE top=$TOP angle45=$ANGLE45 --forme triangle --apercu
 ```
 
 Terminal 2 (caméras virtuelles 10, 11, 12, **sans** `fourcc`) :
@@ -107,8 +107,8 @@ lerobot-record --robot.type=so101_follower --robot.port=$PORT_FOLLOWER --robot.i
 
 ## Tester le modèle « zone d'échange »
 
-Le modèle ne fonctionne qu'avec les caméras masquées : `cellule.py --manuel` (demande du Stäubli, voir
-`essai_cellule.md`) ou `flux_masque.py` doit tourner dans le terminal 1. Sans `--manuel`, la cellule
+Le modèle ne fonctionne qu'avec les caméras masquées : `pia-cellule --manuel` (demande du Stäubli, voir
+`essai_cellule.md`) ou `pia-flux` doit tourner dans le terminal 1. Sans `--manuel`, la cellule
 lance elle-même le modèle.
 
 Terminal 2, **bras au repos** (il y revient à la fin) :

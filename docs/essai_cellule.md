@@ -6,7 +6,7 @@ Protocole : `docs/protocole_tcp.md`.
 ## À la maison (sans matériel)
 
 ```bash
-python echange_tcp.py                  # terminal 1 : serveur à coordonnées fictives
+pia-echange                  # terminal 1 : serveur à coordonnées fictives
 python scripts/faux_staubli.py         # terminal 2 : joue le robot
 ```
 
@@ -26,7 +26,7 @@ Terminal 1 : `o` (zone libre), puis `v` (coordonnées) ou `x` (NONE).
 ```bash
 # terminal 1 (remplace flux_masque.py, qui ne doit pas tourner en même temps)
 source local.env
-python cellule.py --manuel --cams side=$SIDE top=$TOP angle45=$ANGLE45 \
+pia-cellule --manuel --cams side=$SIDE top=$TOP angle45=$ANGLE45 \
     --hauteur-camera <mm> --epaisseur <mm>
 # terminal 3
 python scripts/faux_staubli.py
@@ -57,7 +57,7 @@ python scripts/faux_staubli.py
 Bras **au repos** au lancement (cette position sert de repos), aucun `lerobot-*` en cours.
 
 ```bash
-python cellule.py --cams side=$SIDE top=$TOP angle45=$ANGLE45 \
+pia-cellule --cams side=$SIDE top=$TOP angle45=$ANGLE45 \
     --hauteur-camera <mm> --epaisseur <mm> --pas-max 45
 ```
 
@@ -96,7 +96,7 @@ ping <ip du contrôleur J205>
 sudo ufw status                               # si actif : sudo ufw allow 5000/tcp
 ```
 
-Premier essai avec le robot : `python echange_tcp.py --host 192.168.0.10` (coordonnées fictives,
+Premier essai avec le robot : `pia-echange --host 192.168.0.10` (coordonnées fictives,
 **mouvement du Stäubli désactivé**), puis la cellule complète avec le même `--host`.
 
 `--host` = l'IP **filaire** du PC : sans lui, le serveur écoute aussi sur le Wi-Fi, et toute

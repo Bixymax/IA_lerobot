@@ -1,5 +1,5 @@
 """
-bras.py - pilote du SO-101 pour la cellule automatique (cellule.py --auto).
+bras.py - pilote du SO-101 pour la cellule automatique (lancé par pia-cellule).
 
 Un processus à part garde le robot connecté et les DEUX modèles chargés sur le GPU, puis exécute un
 modèle à la demande (au lieu de relancer lerobot-rollout, long à charger). La cellule le lance et
@@ -41,7 +41,10 @@ class BrasDistant:
     """etat : chargement, pret (au repos), mouvement, arrete (figé hors repos), mort."""
 
     def __init__(self, arguments=(), commande=None):
-        commande = commande or [sys.executable, str(Path(__file__).resolve()), *arguments]
+        commande = commande or [sys.executable, "-m", "pia.robot.bras", *arguments]
+        # src/ en tête du chemin : le pilote trouve le paquet pia même sans `pip install -e .`
+        src = str(Path(__file__).resolve().parents[2])
+        chemin = os.pathsep.join(p for p in (src, os.environ.get("PYTHONPATH")) if p)
         self.etat = "chargement"
         self._evenements = deque(maxlen=100)
         self._verrou = threading.RLock()
@@ -50,7 +53,7 @@ class BrasDistant:
         self.processus = subprocess.Popen(
             commande, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, bufsize=1, start_new_session=True,
-            env={**os.environ, "PYTHONUNBUFFERED": "1"})
+            env={**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONPATH": chemin})
         threading.Thread(target=self._lire, daemon=True).start()
 
     @property
