@@ -161,6 +161,27 @@ def estimer(repere, image):
             "score": score, "fiable": score >= SCORE_MIN and dans_la_plage}
 
 
+def corrections_logicielles(reference, fonds, dossier=DOSSIER_REPERES):
+    """{camera: matrice 2x3} qui ramène l'image actuelle au cadrage de `reference` (provisoire,
+    à la place d'un déplacement des caméras). Estimée sur les fonds {camera: image} ; une caméra
+    sans estimation fiable n'est pas corrigée."""
+    matrices = {}
+    for nom, (_, traits, _) in charger_reperes(reference, list(fonds), dossier).items():
+        r = estimer(traits, fonds[nom])
+        if not r["fiable"]:
+            print(f"[recalage] {nom} : estimation non fiable, caméra NON corrigée")
+            continue
+        matrices[nom] = matrice(r["dx"], r["dy"], r["angle"], r["echelle"])
+        print(f"[recalage] {nom} : corrigée de {r['ecart']:.1f} px pour « {reference} »")
+    return matrices
+
+
+def recaler(image, M):
+    """Applique une matrice de corrections_logicielles ; les bords sans image sont noirs."""
+    return cv2.warpAffine(image, M, (image.shape[1], image.shape[0]),
+                          flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+
+
 def verdict(resultat, seuil=SEUIL_OK):
     """(texte, couleur BGR, consigne). La consigne dit comment l'IMAGE doit bouger."""
     if resultat is None:

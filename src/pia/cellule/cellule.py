@@ -52,6 +52,7 @@ from pia.cellule.mesure_echange import (Releve, RepereEchange, SYMETRIE, VisionE
                                         orientation)
 from pia.commun import affichage as aff
 from pia.flux.flux_masque import FluxMasque, SORTIES_DEFAUT, verifier_sorties
+from pia.vision.recadrage import corrections_logicielles
 from pia.robot.bras import BrasDistant, MODELES
 from pia.vision.calibration import Calibration, charger_points
 from pia.vision.conformite import FORMES, References
@@ -93,10 +94,12 @@ class Cellule:
     def __init__(self, echange, flux, vision, processus=processus_bras, horloge=time.monotonic,
                  delai_none=5.0, n_mesures=8, intervalle_mesure=0.1, duree_releve=6.0,
                  periode_observation=0.33, seuil_encombrement=0.02, bras=None,
-                 delai_lancement=3.0, delai_depose=1.0, tri_auto=True):
+                 delai_lancement=3.0, delai_depose=1.0, tri_auto=True, vision_poubelle=None):
         self.bras = bras               # None : le modèle est lancé à la main
         self.delai_lancement = delai_lancement
         self.delai_depose = delai_depose
+        self.vision_poubelle = vision_poubelle      # zone verte ; None : tri arrêté à la durée
+        self._bac_avant, self._depot_tri, self._fin_tri = [], [], False
         self.suspendu = ""             # raison : plus rien d'automatique jusqu'à g
         self._tri = False              # tri d'une pièce défectueuse demandé (auto ou touche p)
         self.tri_auto = tri_auto       # sans demande : trier les pièces non conformes
@@ -379,9 +382,38 @@ class Cellule:
         if t - self._t_bouge < 1.0:            # une main dans l'alimentation : on attend
             self._depart = None
         elif self._decompte(("tri", selection.cible_id), t):
+            avant = self._voir_poubelle()          # pièces déjà jetées, bras encore au repos
             if self.bras.lancer("poubelle"):
+                self._bac_avant, self._depot_tri, self._fin_tri = avant, [], False
                 self._modele_en_cours, self._blocage_dit = "poubelle", False
                 self._tentatives_tri.append((cible["x"], cible["y"]))
+
+    def _voir_poubelle(self):
+        image = self.flux.image_brute(self.vision.camera)[1]
+        if self.vision_poubelle is None or image is None:
+            return []
+        return [(p["x"], p["y"]) for p in self.vision_poubelle.observer(image).pieces]
+
+    def _guetter_tri(self, image, t):
+        """Pendant le geste « poubelle » : une NOUVELLE pièce est dans la zone verte, immobile, et
+        le bras n'y est plus -> fin du geste. Sinon le geste va jusqu'à sa durée maximale."""
+        if (self.vision_poubelle is None or self._fin_tri or self.suspendu
+                or not self.bras.en_mouvement or self._modele_en_cours != "poubelle"):
+            return
+        obs = self.vision_poubelle.observer(image)
+        neuves = [(p["x"], p["y"]) for p in obs.pieces
+                  if all(np.hypot(p["x"] - x, p["y"] - y) > 15 for x, y in self._bac_avant)]
+        if obs.encombrement > self.seuil or not neuves:
+            self._depot_tri = []
+            return
+        x, y = neuves[0]
+        if self._depot_tri and np.hypot(x - self._depot_tri[0][1], y - self._depot_tri[0][2]) > 3:
+            self._depot_tri = []
+        self._depot_tri.append((t, x, y))
+        if len(self._depot_tri) >= 3 and t - self._depot_tri[0][0] >= self.delai_depose:
+            self._fin_tri = True
+            self.bras.terminer()
+            self._dire("pièce jetée : fin du geste, retour au repos")
 
     def _guetter_mouvement(self, image, t):
         """Note l'heure du dernier changement dans la zone d'alimentation (main, pièce posée)."""
@@ -466,6 +498,8 @@ class Cellule:
             self._mesurer(nouvelle, image, t, procs)
         elif nouvelle and t - self._t_observation >= self.periode_observation:
             self._observer(image, t)
+            if self.bras is not None:
+                self._guetter_tri(image, t)
             if etat == PREPARATION:
                 self._examiner(voulue, t, procs)
                 if self.bras is not None:
@@ -668,6 +702,13 @@ def lancer(args):
                                args.hauteur_camera, args.epaisseur)
     except ValueError as e:
         raise SystemExit(str(e)) from e
+    try:
+        bac = RepereEchange.depuis_points(charger_points(args.fonds)["points"], "vert")
+        vision_poubelle = VisionEchange(masqueur, calib, refs, bac, args.camera_ref,
+                                        args.hauteur_camera, args.epaisseur)
+    except ValueError as e:
+        vision_poubelle = None
+        print(f"[ATTENTION] zone verte inutilisable ({e}) : le tri durera --duree secondes")
     print(f"[cellule] zone d'échange : {repere.largeur:.0f} x {repere.hauteur:.0f} mm")
     if args.hauteur_camera is None:
         print("[ATTENTION] pas de correction de hauteur (--hauteur-camera et --epaisseur) : "
@@ -678,6 +719,9 @@ def lancer(args):
     selection = Selection(masqueur, calib, refs, camera_ref=args.camera_ref)
     flux = FluxMasque(masqueur, cams, sorties, forme=None, detection_hz=args.detection_hz,
                       selection=selection, asynchrone=True)
+    if args.recaler_poubelle:
+        flux.corrections = corrections_logicielles(
+            "poubelle", {nom: masqueur.fonds[nom] for nom, _ in cams})
     try:
         serveur = ServeurEchange(args.host, args.port)
     except OSError as e:
@@ -698,6 +742,7 @@ def lancer(args):
               f"{args.pas_max:g}). ESPACE ou Entrée seul = arrêt")
     cellule = Cellule(serveur.echange, flux, vision, delai_none=args.delai_none,
                       seuil_encombrement=args.seuil_encombrement, bras=bras,
+                      vision_poubelle=vision_poubelle,
                       delai_lancement=args.delai_lancement, tri_auto=not args.sans_tri_auto)
     print(f"[cellule] serveur TCP sur {args.host}:{args.port} | caméras virtuelles : "
           + ", ".join(f"{nom} -> /dev/video{sorties[nom]}" for nom, _ in cams))
@@ -786,10 +831,14 @@ def analyseur():
                     help="secondes sans pièce disponible avant d'envoyer NONE (0 = jamais, touche x)")
     ap.add_argument("--seuil-encombrement", type=float, default=0.02,
                     help="part de la zone d'échange pouvant différer du fond (bras au-dessus ?)")
-    ap.add_argument("--hauteur-camera", type=float, help="mm, de la table à l'objectif de top")
-    ap.add_argument("--epaisseur", type=float, help="mm, épaisseur des pièces")
+    ap.add_argument("--hauteur-camera", type=float, default=os.environ.get("HAUTEUR_CAMERA") or None,
+                    help="mm, de la table à l'objectif de top (défaut : $HAUTEUR_CAMERA)")
+    ap.add_argument("--epaisseur", type=float, default=os.environ.get("EPAISSEUR") or None,
+                    help="mm, épaisseur des pièces (défaut : $EPAISSEUR)")
     ap.add_argument("--echelle", type=float, default=0.7, help="taille de l'aperçu")
     ap.add_argument("--sans-apercu", action="store_true")
+    ap.add_argument("--recaler-poubelle", action="store_true",
+                    help="provisoire : pendant le tri, décaler les images au cadrage « poubelle »")
     ap.add_argument("--verbeux", action="store_true", help="messages du décodeur JPEG")
     ap.add_argument("--auto", action="store_true", default=True,
                     help="(par défaut) la cellule pilote le bras : tout s'enchaîne seul "

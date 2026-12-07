@@ -574,3 +574,17 @@ def test_tri_auto_seulement_si_defaut_et_rien_ne_bouge(refs_1mm):
         b.pieces = [DEFAUT, ("rond", "jaune", 60 + 30 * (k % 3), 380, R, 0.0)]
         b.tourner(0.4)
     assert bras.ordres == []
+
+
+def test_depot_dans_la_poubelle_termine_le_tri(refs_1mm):
+    deja = piece("etoile", 40, 50, couleur="jaune")        # jetée avant ce geste
+    b, bras = banc_auto(refs_1mm, [DEFAUT, deja], vision_poubelle=vision(refs_1mm))
+    b.tourner(1)
+    b.cellule.touche("p")
+    b.tourner(5)
+    assert bras.ordres == ["poubelle"], b.cellule.lire_messages()
+    b.tourner(3)
+    assert bras.ordres == ["poubelle"]                     # l'ancienne pièce ne compte pas
+    b.pieces = [deja, piece("etoile", 90, 130, couleur="jaune")]
+    b.tourner(3)
+    assert bras.ordres == ["poubelle", "finir"], b.cellule.lire_messages()

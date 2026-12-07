@@ -83,6 +83,17 @@ L'arrêt est logiciel : **l'arrêt d'urgence reste la coupure de l'alimentation*
 aussi si la cellule ne répond plus (2 s), si l'image de `top` se fige ou si la cellule se bloque.
 Quitter avec le bras hors repos laisse le couple : le soutenir avant de couper l'alimentation.
 
+**Tri vers la poubelle** : le geste s'arrête dès qu'une nouvelle pièce est immobile dans le rectangle
+**vert** et que le bras en est sorti (sinon au bout de `--duree`). Vider le rectangle de temps en temps.
+
+**`--recaler-poubelle`** (provisoire) : les caméras n'avaient pas la même place pendant les
+enregistrements « échange » et « poubelle ». Les caméras restent placées pour « échange » ; pendant le
+tri, les images envoyées au modèle sont décalées au cadrage « poubelle » (bords noirs). La détection
+et les mesures gardent l'image d'origine. Le décalage est estimé sur le fond : le refaire après tout
+déplacement de caméra.
+
+`--hauteur-camera` et `--epaisseur` sont lus dans `local.env` (`HAUTEUR_CAMERA`, `EPAISSEUR`).
+
 ### 3. Liaison RJ45 avec le Stäubli
 
 IP à obtenir de P-Robo (exemple ci-dessous). Internet continue par le Wi-Fi.
