@@ -1,0 +1,57 @@
+/* Mise en page du PDF de la documentation technique (voir construire_pdf.py). */
+@page {
+  size: A4;
+  margin: 18mm 18mm 20mm 18mm;
+  @bottom-right { content: "Page " counter(page) " sur " counter(pages);
+                  font: 8.5pt "Liberation Sans", "DejaVu Sans", sans-serif; color: #5a6270; }
+  @bottom-left { content: "Équipe 3 – P-IA"; font: 8.5pt "Liberation Sans", "DejaVu Sans", sans-serif; color: #5a6270; }
+}
+@page couverture { margin: 0; @bottom-right { content: none; } @bottom-left { content: none; } }
+
+body { margin: 0; }
+html { font-family: "Liberation Sans", "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.45; color: #1c2430; }
+h1, h2, h3 { color: #1f4e8c; line-height: 1.2; }
+h2 { font-size: 17pt; margin: 0 0 6mm; padding-bottom: 2mm; border-bottom: 1.5pt solid #1f4e8c; break-before: page; }
+h3 { font-size: 12pt; margin: 7mm 0 2mm; break-after: avoid; }
+p, li { orphans: 3; widows: 3; }
+a { color: #1f4e8c; text-decoration: none; }
+code { font-family: "DejaVu Sans Mono", monospace; font-size: 8.5pt; background: #eef1f5; padding: 0 1.2mm; border-radius: 1mm; }
+pre { background: #eef1f5; border-left: 2pt solid #1f4e8c; padding: 3mm; font-size: 7.8pt; line-height: 1.3; white-space: pre-wrap; break-inside: avoid; }
+pre code { background: none; padding: 0; font-size: inherit; }
+
+table { width: 100%; border-collapse: collapse; margin: 3mm 0 5mm; font-size: 8.8pt; break-inside: auto; }
+th { background: #1f4e8c; color: white; text-align: left; padding: 1.6mm 2.2mm; }
+td { padding: 1.5mm 2.2mm; border-bottom: 0.4pt solid #c7cfdb; vertical-align: top; }
+tr { break-inside: avoid; }
+tbody tr:nth-child(even) td { background: #f3f6fa; }
+
+figure { margin: 4mm 0 6mm; text-align: center; break-inside: avoid; }
+figure img { max-width: 100%; max-height: 135mm; }
+figcaption { font-size: 8.8pt; font-style: italic; color: #4a5565; margin-top: 1.5mm; }
+
+/* Page de garde */
+.couverture { page: couverture; height: 297mm; padding: 0; position: relative; break-after: page; background: #f3f6fa; }
+.couverture .bandeau { background: #1f4e8c; color: white; padding: 20mm 22mm 12mm; }
+.couverture .bandeau .projet { font-size: 10pt; letter-spacing: 0.15em; text-transform: uppercase; opacity: 0.85; }
+.couverture .bandeau h1 { color: white; font-size: 27pt; margin: 4mm 0 2mm; }
+.couverture .bandeau .sous-titre { font-size: 14pt; opacity: 0.95; }
+.couverture .photo { text-align: center; padding: 12mm 0 0; }
+.couverture .photo img { height: 138mm; border: 1.2mm solid white; box-shadow: 0 1mm 4mm rgba(0,0,0,0.25); }
+.couverture dl { margin: 10mm 22mm 0; display: grid; grid-template-columns: 38mm 1fr; row-gap: 2.2mm; font-size: 10.5pt; }
+.couverture dt { font-weight: bold; color: #1f4e8c; }
+.couverture dd { margin: 0; }
+
+/* Sommaire */
+.sommaire { break-after: page; }
+.sommaire h2 { break-before: auto; }
+.sommaire ul { list-style: none; padding: 0; margin: 0; }
+.sommaire li { margin: 1.4mm 0; }
+.sommaire li.n1 { margin-top: 3mm; font-weight: bold; }
+.sommaire li.n2 { padding-left: 8mm; font-size: 9.5pt; }
+.sommaire a::after { content: leader('.') target-counter(attr(href), page); }
+
+/* Code dans un en-tête de tableau : lisible sur fond bleu */
+th code { background: rgba(255,255,255,0.22); color: white; }
+
+/* Ordinogramme du cycle : le plus grand possible, sur une page entière */
+figure img[src*="ordinogramme"] { max-height: 228mm; }
