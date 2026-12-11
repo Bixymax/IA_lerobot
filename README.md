@@ -51,7 +51,7 @@ sequenceDiagram
     participant V as PC P-IA
     participant B as SO-101
     R->>V: GET-Query,Etoile@
-    V->>B: l'opérateur lance le modèle
+    V->>B: lance le modèle « échange »
     B-->>V: pièce déposée, bras au repos
     V->>R: GET-Respond,Etoile,X,Y,RZ@
     Note over R,B: Zone au Stäubli, SO-101 immobile
@@ -60,9 +60,9 @@ sequenceDiagram
 ```
 
 > [!WARNING]
-> Les deux robots ne doivent **jamais** être ensemble dans la zone d'échange. La cellule refuse
-> d'envoyer des coordonnées tant qu'un programme LeRobot tourne, mais elle **ne commande pas le
-> SO-101** : elle ne peut qu'alerter l'opérateur. Détails : [protocole](docs/protocole_tcp.md).
+> Les deux robots ne doivent **jamais** être ensemble dans la zone d'échange. La cellule pilote le
+> SO-101 et le garde immobile tant que le Stäubli a la zone. `ESPACE` arrête le bras ; l'arrêt
+> d'urgence reste la coupure de l'alimentation. Détails : [protocole](docs/protocole_tcp.md).
 
 ## Essayer sans matériel
 
@@ -94,7 +94,7 @@ Pour jouer un échange complet, avec des coordonnées fictives :
 | Bras | SO-101, un *leader* et un *follower* |
 | Caméras | 3 Logitech C310 : `top` (dessus), `side` (rasante), `angle45` (oblique) |
 | PC | Ubuntu, LeRobot 0.6 |
-| Robot P-Robo | Stäubli, relié par câble RJ45 |
+| Robot P-Robo | Stäubli, relié en Wi-Fi (TCP, port 5000) |
 
 ### Logiciel (une fois par PC)
 
@@ -262,8 +262,8 @@ Commandes installées par `pip install -e .` : `pia-masquage`, `pia-calibration`
 | [Checklist d'enregistrement](docs/checklist_enregistrement.md) | Mise en route avant une séance d'enregistrement |
 | [Flux masqué](docs/flux_masque.md) | Caméras virtuelles et dépannage |
 | [Conformité](docs/conformite.md) | Mesures, apprentissage, tolérances |
-| [Protocole TCP/IP](docs/protocole_tcp.md) | Document commun avec P-Robo, **à valider** |
-| [Essai de la cellule](docs/essai_cellule.md) | Premier essai modèle + communication, liaison RJ45 |
+| [Protocole TCP/IP](docs/protocole_tcp.md) | Document commun avec P-Robo |
+| [Essai de la cellule](docs/essai_cellule.md) | Premier essai modèle + communication, liaison Wi-Fi |
 | [Journal des séances](docs/prochaine_session.md) | Où l'on s'est arrêté |
 
 ## État du projet
@@ -273,14 +273,12 @@ Commandes installées par `pip install -e .` : `pia-masquage`, `pia-calibration`
 - [x] Masquage des pièces non ciblées sur les trois caméras
 - [x] Conformité : forme au contour, taille en mm et couleur comparées aux pièces apprises
 - [x] Correspondance entre caméras par homographie de la table
-- [x] Datasets « zone d'échange » enregistrés avec le flux masqué, modèle ACT entraîné
-- [x] Communication Stäubli, coordonnées et orientation (testées **sans matériel**)
+- [x] Datasets « échange » et « poubelle » enregistrés avec le flux masqué, deux modèles ACT entraînés
+- [x] Cellule automatique : lancement des modèles, tri des défectueuses en temps libre
+- [x] Communication avec le Stäubli : protocole et accusés conformes au code
 
 **À faire**
 
-- [ ] Essayer le modèle « zone d'échange » sur le bras
+- [ ] Compter les taux de réussite (au moins 10 essais par scénario)
 - [ ] Mesurer la précision réelle en X, Y et RZ
-- [ ] Valider le protocole avec P-Robo, puis essayer avec le Stäubli
-- [ ] Compléter le dataset « poubelle » et entraîner son modèle
-- [ ] Automatiser la cellule : lancement du modèle, tri des défectueuses en temps libre
 - [ ] Livrables : documentation technique et manuel d'intégration

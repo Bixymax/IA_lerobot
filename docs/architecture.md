@@ -18,9 +18,9 @@
 | Vision – calibration | Pixels ↔ mm de la table, par caméra | Fait (`calibration.py`) |
 | Vision – sélection | Cible choisie sur `top`, verrouillée, retrouvée sur les autres caméras | Fait (`selection.py`) |
 | Vision – masquage | Efface les pièces non ciblées dans les images du modèle | Fait (`masquage.py`) |
-| Modèle de gestes | Politique LeRobot (ACT) entraînée par imitation | **2 modèles** (voir ci-dessous) ; 1er essai : triangle seul |
-| Orchestrateur | Demandes P-Robo, choix de la cible, nouvelles tentatives | En deux étapes (`cellule.py`, modèle lancé à la main) ; automatique à faire |
-| Communication | TCP avec le Stäubli, sécurité de la zone | Fait (`echange_tcp.py`, `docs/protocole_tcp.md`) ; à valider avec P-Robo et à essayer sur le robot |
+| Modèle de gestes | Politique LeRobot (ACT) entraînée par imitation | **2 modèles** (voir ci-dessous) |
+| Orchestrateur | Demandes P-Robo, choix de la cible, nouvelles tentatives | Automatique (`cellule.py`, `bras.py`) ; `--manuel` pour lancer le modèle à la main |
+| Communication | TCP avec le Stäubli, sécurité de la zone | Fait (`echange_tcp.py`, `docs/protocole_tcp.md`) ; protocole et accusés conformes avec P-Robo |
 | Coordonnées | Position et orientation dans la zone d'échange | Fait (`mesure_echange.py`) ; précision réelle à mesurer |
 
 ## Décision (2026-11-25) : dépôt à la demande, protocole de P-Robo
@@ -30,8 +30,8 @@
 - On suit les trames du cahier des charges de P-Robo (déjà codées sur leur robot) au lieu de notre
   proposition JSON. Le droit d'entrée dans la zone est donné par l'envoi des coordonnées : la
   sécurité tient donc au moment où l'on répond (`docs/protocole_tcp.md` §5).
-- Premier essai **en deux étapes** (modèle lancé à la main) pour tester séparément le modèle et
-  la communication.
+- Premier essai en deux étapes (modèle lancé à la main) pour tester séparément le modèle et la
+  communication ; la cellule est depuis automatique par défaut.
 - Orientation `RZ` : phase du moment complexe d'ordre n de la surface (n = 3, 5, 6), moyennée sur
   plusieurs images ; erreur < 2,5° sur images synthétiques, à mesurer sur les vraies pièces.
 
@@ -41,8 +41,8 @@ On entraîne **deux** politiques, une par destination :
 
 | Modèle | Destination | Dataset | Cible montrée par le flux (`flux_masque.py`) |
 |---|---|---|---|
-| « échange » | zone d'échange (bleue) | `Bixymax/so101_masque_echange_<forme>` | pièce **conforme** d'une forme : touches `t r h e` |
-| « poubelle » | zone de déchets (verte) | `Bixymax/so101_masque_poubelle` | pièce **défectueuse** : touche `d` |
+| « échange » | zone d'échange (bleue) | `Bixymax/so101_masque_echange_toutes_formes` | pièce **conforme** d'une forme : touches `t r h e` |
+| « poubelle » | zone de déchets (verte) | `Bixymax/so101_masque_poubelle_complet` | pièce **défectueuse** : touche `d` |
 
 Le modèle ne décide pas où aller : la caméra ne lui montre que la pièce à déplacer (les autres sont
 effacées) et c'est **le logiciel** qui juge (forme, taille, couleur : `conformite.py`, `selection.py`).
@@ -77,7 +77,6 @@ données : une seule pièce visible.
 - MJPG, 640×480, 30 fps, comme dans `lerobot-record`.
 - Exposition et balance des blancs **figées** (`fonds/reglages.json`). Les mêmes réglages doivent
   servir pour la capture du fond, l'enregistrement et l'inférence.
-- Les épisodes déjà enregistrés l'ont été en automatique : à refaire avec les réglages figés.
 
 ## Points ouverts
 

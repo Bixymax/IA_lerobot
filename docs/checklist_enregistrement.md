@@ -1,8 +1,8 @@
 # Checklist : avant les premiers enregistrements (au local robot)
 
 Objectif : 2 datasets distincts, enregistrés **via le flux masqué**, une pièce visible à la fois :
-- `…_echange` : pièce conforme → zone d'échange ;
-- `…_poubelle` : pièce défectueuse → zone poubelle.
+- `…_echange_toutes_formes` : pièce conforme → zone d'échange ;
+- `…_poubelle_complet` : pièce défectueuse → zone poubelle.
 
 Commandes à copier, dans l'ordre : `docs/demarrage.md`. Cases à cocher dans l'ordre. Chaque étape a un critère de réussite. L'état de la dernière séance
 et ce qui reste à faire sont dans `docs/prochaine_session.md`.
@@ -101,7 +101,7 @@ doivent correspondre).
 - [ ] Rejouer / relire le dataset : les images sont masquées, une seule pièce visible, 3 caméras synchronisées
 - [ ] Si OK : supprimer le dataset de test, lancer la série (50 épisodes), **une séance d'un seul tenant**,
       sans toucher aux caméras ni à la lumière
-- [ ] Noms de datasets : `Bixymax/so101_masque_echange_<forme>` et `Bixymax/so101_masque_poubelle`
+- [ ] Noms de datasets : `Bixymax/so101_masque_echange_toutes_formes` et `Bixymax/so101_masque_poubelle_complet`
 
 ## H. En partant
 - [ ] Noter dans `local.env` les index utilisés ; `git add` / commit de `fonds/points_table.json` si modifié
