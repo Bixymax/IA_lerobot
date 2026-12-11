@@ -83,6 +83,6 @@ if [[ ! -f local.env ]]; then cp local.env.example local.env && info "local.env 
 else ok "local.env existe ($(grep -E '^export (SIDE|TOP|ANGLE45)' local.env | tr '\n' ' '))"; fi
 
 echo
-if [[ $PB == 0 ]]; then echo "Tout est prêt. Suite : README.md, section « Arrivée au local »."
+if [[ $PB == 0 ]]; then echo "Tout est prêt. Suite : README.md, section « Au local robot »."
 else echo "$PB point(s) à régler (lignes ✗ ci-dessus)."; fi
 exit 0

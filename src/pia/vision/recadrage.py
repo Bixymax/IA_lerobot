@@ -176,6 +176,20 @@ def corrections_logicielles(reference, fonds, dossier=DOSSIER_REPERES):
     return matrices
 
 
+# cadrage des épisodes d'entraînement de chaque mode du flux : les caméras ont bougé entre les séries
+REFERENCE_PAR_FORME = {"triangle": "triangle", "rond": "rond", "etoile": "echange",
+                       "hexagone": "echange", "defaut": "poubelle"}
+
+
+def corrections_par_forme(fonds, echange=False, poubelle=False, dossier=DOSSIER_REPERES):
+    """{forme: {camera: matrice}} pour les modèles à recaler (« echange » et/ou « poubelle »)."""
+    formes = {f: ref for f, ref in REFERENCE_PAR_FORME.items()
+              if (poubelle if f == "defaut" else echange)}
+    par_reference = {ref: corrections_logicielles(ref, fonds, dossier)
+                     for ref in dict.fromkeys(formes.values())}
+    return {f: par_reference[ref] for f, ref in formes.items()}
+
+
 def recaler(image, M):
     """Applique une matrice de corrections_logicielles ; les bords sans image sont noirs."""
     return cv2.warpAffine(image, M, (image.shape[1], image.shape[0]),

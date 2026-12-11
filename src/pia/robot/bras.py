@@ -324,6 +324,8 @@ def charger(args, segment):
                     f"--robot.id={args.id}", f"--robot.cameras={cameras}",
                     f"--robot.max_relative_target={args.pas_max}", f"--task={tache}",
                     f"--duration={args.duree}"]
+        if os.environ.get("GAIN_P"):     # gain P des moteurs (LeRobot : 16) ; plus bas = plus doux
+            sys.argv.append(f"--robot.position_p_coefficient={int(os.environ['GAIN_P'])}")
         return lire()
 
     chemins = {"echange": args.modele_echange, "poubelle": args.modele_poubelle}

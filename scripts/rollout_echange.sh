@@ -17,7 +17,7 @@ exec lerobot-rollout \
   --robot.port="$PORT_FOLLOWER" \
   --robot.id=my_awesome_follower_arm \
   --robot.cameras="$CAMERAS" \
-  --robot.max_relative_target=10 \
+  --robot.max_relative_target=45 \
   --task="Prendre la pièce visible et la mettre dans la zone d'échange" \
   --duration="$DUREE" \
   "$@"

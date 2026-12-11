@@ -17,8 +17,9 @@ Modes :
 Verrouillage : une fois la cible choisie, elle ne change plus jusqu'au prochain definir() ou
 nouvelle_cible() (touche du flux), même quand le bras la cache ou la déplace. Pendant le
 verrou, seules les pièces présentes au moment du choix sont effacées ; ce qui apparaît ensuite
-(la cible dans la pince, les câbles rouges du bras) reste visible. Après avoir replacé les
-pièces entre deux épisodes, il faut donc refaire le choix (touche de la forme ou n).
+(la cible dans la pince, les câbles rouges du bras) reste visible. Exception : une pièce poussée
+par le bras (même couleur et même taille qu'une pièce qui a quitté sa place) reste effacée. Après
+avoir replacé les pièces entre deux épisodes, il faut refaire le choix (touche de la forme ou n).
 """
 import threading
 
@@ -29,6 +30,10 @@ from pia.vision.conformite import analyser, couleur_par_teinte, juger, mediane_m
 from pia.vision.masquage import SEUIL_DIFF
 
 MODES = ("triangle", "rond", "hexagone", "etoile", "defaut", "manuel")
+
+
+def _chevauchent(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
 def _distance_boite(p, boite):
@@ -42,7 +47,7 @@ def _distance_boite(p, boite):
 class Selection:
     def __init__(self, masqueur, calib, refs, camera_ref="top", mode=None, porte=12.0,
                  porte_cible=80.0, porte_reprise=150.0, oublier=150, memoire=7, stable=3,
-                 porte_image=25.0, oubli_libre=3):
+                 porte_image=25.0, oubli_libre=3, porte_poussee=120.0):
         """porte          : déplacement max (mm, ou px sans calibration) d'une pièce immobile
                             entre deux détections pour garder la même piste
            porte_cible    : idem pour la cible, qui peut être déplacée par le bras
@@ -57,7 +62,8 @@ class Selection:
                             fond) est oubliée après ce nombre de détections (3 = ~1 s à 3/s). Si
                             quelque chose le recouvre (le bras), on la garde jusqu'à `oublier` ;
                             la cible n'est jamais oubliée ainsi (elle peut être dans la pince).
-                            Sans cela, le cadre d'une pièce partie efface ce qui passe dedans."""
+                            Sans cela, le cadre d'une pièce partie efface ce qui passe dedans.
+           porte_poussee  : distance max (mm) à laquelle une pièce poussée est reconnue"""
         self.masqueur = masqueur
         self.calib = calib
         self.refs = refs
@@ -65,6 +71,8 @@ class Selection:
         self.porte, self.porte_cible, self.porte_reprise = porte, porte_cible, porte_reprise
         self.oublier, self.memoire, self.stable = oublier, memoire, stable
         self.porte_image = porte_image
+        self.porte_poussee = porte_poussee
+        self.parties = []             # pendant le verrou : pièces effacées qui ont quitté leur place
         self.oubli_libre = oubli_libre
         self.verrou = threading.Lock()
         self.pistes = []
@@ -126,6 +134,7 @@ class Selection:
     def _liberer(self):
         self.cible_id = None
         self.verrouille = False
+        self.parties = []
         for p in self.pistes:
             p["connue"] = True
 
@@ -179,11 +188,15 @@ class Selection:
         def dist(piste, d):
             return float(np.hypot(piste["x"] - d["mesure"]["x"], piste["y"] - d["mesure"]["y"]))
 
+        def comme_la_cible(d):       # une voisine poussée d'une autre couleur n'est pas la cible
+            return d["mesure"]["couleur"] == cible["verdict"]["couleur"]
+
         pris_p, pris_d = set(), set()
         # 1) la cible d'abord, avec une porte plus large (le bras la déplace)
         cible = self._piste(self.cible_id)
-        if cible is not None and dets:
-            j = min(range(len(dets)), key=lambda j: dist(cible, dets[j]))
+        memes = [j for j in range(len(dets)) if comme_la_cible(dets[j])] if cible is not None else []
+        if memes:
+            j = min(memes, key=lambda j: dist(cible, dets[j]))
             if dist(cible, dets[j]) <= self.porte_cible:
                 self._maj_piste(cible, dets[j])
                 pris_p.add(cible["id"])
@@ -198,7 +211,7 @@ class Selection:
             pris_p.add(pid)
             pris_d.add(j)
         # 3) cible perdue de vue : une détection nouvelle près de sa dernière position la reprend
-        restes = [j for j in range(len(dets)) if j not in pris_d]
+        restes = [j for j in memes if j not in pris_d]
         if cible is not None and cible["id"] not in pris_p and restes:
             j = min(restes, key=lambda j: dist(cible, dets[j]))
             if dist(cible, dets[j]) <= self.porte_reprise:
@@ -218,7 +231,12 @@ class Selection:
                 self._prochain += 1
                 self._maj_piste(piste, d)
                 self.pistes.append(piste)
+        if self.verrouille:
+            self._reconnaitre_poussees(vides)
         avant = {p["id"] for p in self.pistes}
+        if self.verrouille:       # le cadre d'une pièce partie n'efface plus, mais on s'en souvient
+            self.parties += [p for p in self.pistes if p.get("vide", 0) >= self.oubli_libre
+                             and p["connue"] and p["id"] != self.cible_id]
         self.pistes = [p for p in self.pistes
                        if p["rates"] <= self.oublier and p.get("vide", 0) < self.oubli_libre]
         if self.cible_id in avant and self._piste(self.cible_id) is None:
@@ -229,6 +247,38 @@ class Selection:
             if not p["connue"] and p["id"] != self.cible_id and p["vue_immobile"] == 10:
                 self.evenements.append(f"nouvelle pièce immobile ({p['verdict']['forme']}) pendant "
                                        f"le verrou : elle reste VISIBLE. Touche n pour refaire le choix.")
+
+    def _reconnaitre_poussees(self, vides):
+        """Pendant le verrou, une pièce « nouvelle » de même couleur et taille qu'une pièce effacée
+        qui n'est plus à sa place est cette pièce, poussée par le bras : elle reste effacée. Une
+        pièce seulement cachée (emplacement ni vide ni recouvert par la nouvelle) ne compte pas."""
+        cible = self._piste(self.cible_id)
+        nouvelles = [p for p in self.pistes
+                     if p["rates"] == 0 and not p["connue"] and p is not cible]
+        absentes = self.parties + [p for p in self.pistes
+                                   if p["rates"] > 0 and p["connue"] and p is not cible]
+        paires = []
+        for n in nouvelles:
+            m = n["mesures"][-1]
+            # cible hors de vue : une pièce de sa couleur est peut-être elle, on la laisse visible
+            if cible is not None and cible["rates"] > 0 and m["couleur"] == cible["verdict"]["couleur"]:
+                continue
+            for a in absentes:
+                d = float(np.hypot(a["x"] - n["x"], a["y"] - n["y"]))
+                diametre = a["mesures"][-1]["diametre"]
+                if (d <= self.porte_poussee and m["couleur"] == a["verdict"]["couleur"]
+                        and abs(m["diametre"] - diametre) <= 0.25 * diametre
+                        and (a in self.parties or a["id"] in vides
+                             or _chevauchent(a["boite"], n["boite"]))):
+                    paires.append((d, n["id"], a["id"]))
+        prises = set()
+        for _, nid, aid in sorted(paires):
+            if nid in prises or aid in prises:
+                continue
+            prises |= {nid, aid}
+            self._piste(nid)["connue"] = True
+            self.parties = [p for p in self.parties if p["id"] != aid]
+            self.pistes = [p for p in self.pistes if p["id"] != aid]
 
     def _maj_piste(self, piste, det):
         m = det["mesure"]

@@ -459,3 +459,62 @@ def test_nouvelle_cible_change_de_piece():
     assert choisies[3:] == choisies[:3]                # puis le cycle recommence
     sel.definir("manuel")
     assert sel.deja_choisies == set()
+
+
+# --------------------------------------------------------------------------- #
+# Pièce poussée par le bras pendant un geste
+# --------------------------------------------------------------------------- #
+CIBLE_T = ("triangle", "rouge", 150, 150, R, 0.2)
+VOISINE = ("etoile", "vert", 420, 300, R, 0.0)
+
+
+def _verrouiller(refs, pieces):
+    sel = _selection(refs, "triangle")
+    for _ in range(4):
+        sel.consigne("top", _scene(pieces))
+    assert sel.verrouille
+    return sel
+
+
+def _role(consigne, x, y):
+    return next(a["role"] for a in consigne["annotations"]
+                if abs(_centre(a["boite"])[0] - x) < 10 and abs(_centre(a["boite"])[1] - y) < 10)
+
+
+@pytest.mark.parametrize("x,y", [(520, 330), (448, 300)])     # poussée loin ; à peine déplacée
+def test_piece_poussee_reste_effacee(refs, x, y):
+    sel = _verrouiller(refs, [CIBLE_T, VOISINE])
+    pousse = [CIBLE_T, ("etoile", "vert", x, y, R, 0.5)]
+    for k in range(6):
+        c = sel.consigne("top", _scene(pousse, seed=k))
+        assert _role(c, x, y) == "effacee", k
+    assert len(sel.inventaire()) == 2
+
+
+def test_piece_poussee_sous_le_bras_effacee_quand_elle_reapparait(refs):
+    sel = _verrouiller(refs, [CIBLE_T, VOISINE])
+    sous_bras = _scene([CIBLE_T])
+    sous_bras[220:400, 340:600] = 40
+    for _ in range(8):
+        sel.consigne("top", sous_bras)
+    c = sel.consigne("top", _scene([CIBLE_T, ("etoile", "vert", 520, 330, R, 0.5)]))
+    assert _role(c, 520, 330) == "effacee"
+
+
+def test_piece_seulement_cachee_pas_confondue_avec_une_autre(refs):
+    """L'étoile est sous le bras (pas partie) : une autre étoile qui apparaît, par exemple la
+    pièce transportée, reste visible."""
+    sel = _verrouiller(refs, [CIBLE_T, VOISINE])
+    img = _scene([CIBLE_T, ("etoile", "vert", 540, 300, R, 0.0)])
+    img[250:350, 370:470] = 40
+    for _ in range(5):
+        c = sel.consigne("top", img)
+    assert _role(c, 540, 300) == "visible"
+
+
+def test_cible_cachee_pas_remplacee_par_une_voisine_d_une_autre_couleur(refs):
+    sel = _verrouiller(refs, [CIBLE_T, VOISINE])
+    idc = sel.cible()["id"]
+    c = sel.consigne("top", _scene([("etoile", "vert", 230, 200, R, 0.0)]))   # cible dans la pince
+    assert sel.cible_id == idc and c["cible"] != None
+    assert _role(c, 230, 200) == "effacee"

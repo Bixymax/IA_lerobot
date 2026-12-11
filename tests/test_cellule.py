@@ -136,13 +136,19 @@ def test_rond_rz_nul(refs_1mm):
     assert r.ok and r.rz == 0.0
 
 
-def test_correction_de_hauteur(refs_1mm):
-    img = images([piece("rond", 140, 200)])
-    brut = releve(vision(refs_1mm), "rond", img)
-    corrige = releve(vision(refs_1mm, hauteur_camera=500, epaisseur=10), "rond", img)
-    pied = repere().vers_echange([(W / 2, H / 2)])[0]
-    attendu = pied + (np.array([brut.x, brut.y]) - pied) * 0.98
-    assert (corrige.x, corrige.y) == pytest.approx(tuple(attendu), abs=0.05)
+@pytest.mark.parametrize("forme", ["rond", "etoile", "hexagone", "triangle"])
+def test_correction_de_hauteur(refs_1mm, forme):
+    """Caméra à 500 mm, pièce de 10 mm : on voit son dessus, décalé vers l'extérieur, et son flanc
+    jusqu'à la base. La position envoyée est celle de la base."""
+    x, y = 140, 200
+    base = np.array([ZONE[0] + x, ZONE[3] - y], float)
+    dessus = base + (base - (W / 2, H / 2)) * (1 / 0.98 - 1)
+    silhouette = [(forme, OK[forme], *(base + t * (dessus - base)), R, 0.3)
+                  for t in np.linspace(0, 1, 5)]
+    v = vision(refs_1mm, hauteur_camera=500, epaisseur=10)
+    pieces = v.observer(_scene(silhouette, seed=40)).pieces
+    assert len(pieces) == 1
+    assert (pieces[0]["x"], pieces[0]["y"]) == pytest.approx((x, y), abs=0.7)
     with pytest.raises(ValueError):
         vision(refs_1mm, epaisseur=10)
 
