@@ -48,7 +48,7 @@ Stäubli                                   PC P-IA (SO-101)
 
 ## 4. Repère `fEchange` et orientation
 
-- Zone d'échange : rectangle **bleu** de la nappe (148 × 210 mm, à mesurer).
+- Zone d'échange : rectangle **bleu** de la nappe (148 × 210 mm).
 - **Origine** : coin **bas gauche** vu par la caméra du dessus (côté SO-101).
 - **X** vers la droite, **Y** vers le haut de l'image (s'éloigne du SO-101), **Z vers le plafond**
   (repère direct). Millimètres.
@@ -106,4 +106,4 @@ jusqu'à ce que l'opérateur confirme que le Stäubli est hors de la zone, touch
 | Cellule complète sans le Stäubli | `pia-cellule …` (le bras bouge seul) et `python scripts/faux_staubli.py` | le robot |
 | Les deux cellules | `pia-cellule …` | |
 
-Les tests T5 à T7 (trames volontairement fausses) restent à faire avec Hercules.
+Les tests T5 à T7 du cahier des charges de P-Robo (mauvaise forme, coordonnée invalide, message inconnu) vérifient le programme du robot : Hercules y joue le serveur et envoie des trames fausses. Ils ont été passés sans problème. Le P-IA n'envoie jamais de telles trames. Dans l'autre sens, le serveur P-IA ignore les trames fausses reçues du robot (`tests/test_echange_tcp.py`).

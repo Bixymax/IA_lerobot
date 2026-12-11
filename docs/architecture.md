@@ -21,7 +21,7 @@
 | Modèle de gestes | Politique LeRobot (ACT) entraînée par imitation | **2 modèles** (voir ci-dessous) |
 | Orchestrateur | Demandes P-Robo, choix de la cible, nouvelles tentatives | Automatique (`cellule.py`, `bras.py`) ; `--manuel` pour lancer le modèle à la main |
 | Communication | TCP avec le Stäubli, sécurité de la zone | Fait (`echange_tcp.py`, `docs/protocole_tcp.md`) ; protocole et accusés conformes avec P-Robo |
-| Coordonnées | Position et orientation dans la zone d'échange | Fait (`mesure_echange.py`) ; précision réelle à mesurer |
+| Coordonnées | Position et orientation dans la zone d'échange | Fait (`mesure_echange.py`) ; précision mesurée : 2,5 mm en moyenne, 3 mm au maximum |
 
 ## Décision (2026-11-25) : dépôt à la demande, protocole de P-Robo
 
@@ -33,7 +33,7 @@
 - Premier essai en deux étapes (modèle lancé à la main) pour tester séparément le modèle et la
   communication ; la cellule est depuis automatique par défaut.
 - Orientation `RZ` : phase du moment complexe d'ordre n de la surface (n = 3, 5, 6), moyennée sur
-  plusieurs images ; erreur < 2,5° sur images synthétiques, à mesurer sur les vraies pièces.
+  plusieurs images ; erreur maximum de 2,5° mesurée sur les vraies pièces.
 
 ## Décision (2026-11-16) : deux modèles, choisis selon la destination
 
@@ -85,7 +85,7 @@ données : une seule pièce visible.
 - **Câbles rouges du bras** : peuvent être pris pour une pièce quand le bras passe dans une boîte.
 - **Défauts** : choix des mesures (taille en mm, couleur Lab, forme au contour) plutôt que YOLO :
   un défaut de taille subtil ne se voit pas sur l'apparence, il se mesure ; et les références
-  s'apprennent avec quelques pièces OK, sans étiqueter de dataset. Reste à mesurer la dispersion
-  réelle avec les pièces défectueuses (`pia-conformite verifier`).
+  s'apprennent avec quelques pièces OK, sans étiqueter de dataset. La dispersion réelle se lit avec
+  `pia-conformite verifier` : un défaut inférieur à 3 fois cette dispersion n'est pas détecté.
 - **LeRobot remet-il les contrôles caméra à zéro ?** À vérifier avec `v4l2-ctl --get-ctrl`
   pendant un enregistrement.

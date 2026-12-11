@@ -18,7 +18,7 @@ Terminal 1 : `o` (zone libre), puis `v` (coordonnées) ou `x` (NONE).
 ### 1. Préparation (checklist A à F)
 - [ ] `./setup_local.sh`, `local.env` à jour, conda `lerobot` seul
 - [ ] Fond, calibration (**coins bleus cliqués sur `top`**) et références dans la même lumière
-- [ ] Rectangle **bleu** mesuré à la règle (`fonds/points_table.json` : 148 × 210 mm supposés) :
+- [ ] Rectangle **bleu** mesuré à la règle (`fonds/points_table.json` : 148 × 210 mm) :
       ses coins définissent le repère envoyé au Stäubli
 - [ ] Hauteur de l'objectif de `top` au-dessus de la table, épaisseur des pièces
 
@@ -65,8 +65,7 @@ pia-cellule --cams side=$SIDE top=$TOP angle45=$ANGLE45 \
 Les deux modèles restent chargés (`bras.py`). Après `o`, chaque demande s'enchaîne seule : cible,
 compte à rebours de 3 s, modèle, retour au repos, mesure, envoi. Le geste s'arrête dès que la pièce
 demandée est immobile dans la zone et que le bras en est sorti (au plus tard après 30 s). Second essai automatique ; ensuite
-l'opérateur décide. **Les coordonnées partent sans validation** : mouvement du Stäubli désactivé
-tant que X / Y n'ont pas été contrôlés.
+l'opérateur décide. **Les coordonnées partent sans validation de l'opérateur** : le Stäubli peut alors entrer dans la zone.
 
 | Touche | Effet |
 |---|---|

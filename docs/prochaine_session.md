@@ -1,50 +1,27 @@
-# Prochaine session au local robot : état et reprise
+# Journal des séances : état et reprise
 
-## Plan pour la prochaine séance (au local) : tester les deux modèles
+## État au 11/12/2026
 
-**À la maison, avant de venir**
-- [ ] **Réparer le pilote NVIDIA** (sans GPU : 2,4 Hz, modèle inutilisable). Avec Internet :
-      ```bash
-      sudo apt update
-      sudo apt install linux-modules-nvidia-595-open-generic-hwe-26.04
-      sudo reboot
-      nvidia-smi
-      ~/miniconda3/envs/lerobot/bin/python -c "import torch; print(torch.cuda.is_available())"
-      ```
-      Attendu : la RTX 3050 Ti, puis `True`. La commande met aussi à jour le pilote et retire le module
-      de l'ancien noyau 7.0.0-34.
-- [ ] Entraînement « poubelle » terminé, puis les deux modèles dans le cache du PC :
-      `hf download Bixymax/act_so101_masque_echange_toutes_formes` et
-      `hf download Bixymax/act_so101_masque_poubelle_complet`
-- [ ] Révoquer le jeton HF collé dans le chat le 26 (et celui du 23)
+**Fait**
+- Cellule automatique : demande du Stäubli, choix de la cible, modèle « échange », retour au repos, mesure, envoi des coordonnées ; tri des pièces défectueuses vers la poubelle en temps libre.
+- Un test complet avec le Stäubli de P-Robo a été réalisé. Liaison en Wi-Fi, IP du PC variable.
+- Recalage logiciel des images (07 et 08/12) : il a amélioré la précision du modèle « poubelle ». Limite de mouvement portée à 45.
+- Précision de position mesurée : 2,5 mm en moyenne, 3 mm au maximum ; orientation RZ : 2,5° au maximum.
+- Livrables : documentation technique rédigée dans `livrables/`.
 
-**Au local, dans l'ordre**
-1. [ ] `nvidia-smi` répond ; `conda activate lerobot` seul ; `./setup_local.sh` ; `local.env` à jour ;
-       `source local.env`
-2. [ ] **Recadrage en premier** : `pia-recadrage --cams side=$SIDE top=$TOP angle45=$ANGLE45`
-       (référence « échange »), puis scotcher pieds et câbles, surtout `side` et `angle45`. Ensuite
-       seulement `pia-masquage voir` et la suite, comme d'habitude
-3. [ ] **`top` doit être gris, pas rose** (voir « Séance du 2026-11-26 »), à contrôler avant le fond puis
-       à chaque lancement du flux
-4. [ ] Réglages, fond, calibration (coins bleus sur `top`), références ×4 (checklist C à F)
-5. [ ] Modèle « échange » : flux (terminal 1), puis, bras au repos et main près de l'alimentation :
-       ```bash
-       pia-flux --cams side=$SIDE top=$TOP angle45=$ANGLE45 --forme triangle --detection-hz 3
-       ./scripts/rollout_echange.sh --robot.max_relative_target=45
-       ```
-       Aucun avertissement « Control loop is running slower » persistant.
-6. [ ] Modèle « poubelle » : flux avec `--forme defaut`, puis :
-       ```bash
-       MODELE=Bixymax/act_so101_masque_poubelle_complet ./scripts/rollout_echange.sh --task="Prendre la pièce défectueuse visible et la mettre dans la zone poubelle" --robot.max_relative_target=45
-       ```
-       (modèle copié sur le PC : `MODELE=/chemin/vers/pretrained_model`)
-7. [ ] Noter par essai : modèle, forme, défaut, position, prise (oui/non), dépôt dans la zone (oui/non).
-       Viser au moins 10 essais par modèle.
-8. [ ] Si « échange » marche : cellule avec le faux Stäubli (`docs/essai_cellule.md`), écart X / Y / RZ.
-       Mesurer avant : rectangle bleu, hauteur de l'objectif de `top`, épaisseur des pièces
-9. [ ] Si P-Robo est disponible : liaison Wi-Fi (`docs/essai_cellule.md` §3)
+**Résultats actuels** (estimations, pas de comptage) : masquage environ 80 % des cas, prise de la pièce 60 à 70 %, plus difficile pour le triangle. Caméras placées comme à l'enregistrement du triangle.
 
-`scripts/rollout_echange.sh` limite le mouvement à 45 (changé le 11/12).
+**À faire**
+- [ ] Compter les taux de réussite : au moins 10 essais par scénario (étoile, cercle, triangle, hexagone, poubelle), notés dans `docs/essais_2026-12-08.csv`.
+- [ ] Manuel d'intégration (`livrables/`), puis export des deux PDF.
+- [ ] Compléter les mesures du manuel au local : photos, dimensions des zones, hauteurs et distances des caméras.
+
+**Rappels**
+- Pas de stores : plaque blanche côté fenêtre. La lumière change, le masquage n'est plus fiable après environ 2 heures ; travailler entre le début et le milieu d'après-midi.
+- Éviter d'aligner deux pièces vues de la caméra `side` : le masquage échoue et le bras va chercher entre les deux.
+- `scripts/rollout_echange.sh` limite le mouvement à 45.
+
+Ce qui suit est le journal des séances précédentes, du plus récent au plus ancien.
 
 ## Travail à la maison du 2026-12-03 (suite) : nouvelle structure du code (branche `structure-src`)
 
@@ -298,8 +275,3 @@ Pourquoi : la forme (rond / hexagone) et le verdict bon / défectueux décident 
   pas accepté.
 - Si le dataset est étiqueté par le logiciel, les erreurs d'étiquette y entrent : le bilan de l'étape 4
   dit si c'est tolérable.
-
-## À commiter
-Modifié mais non commité : `conformite.py`, `selection.py`, `flux_masque.py`, `tests/test_conformite.py`,
-`docs/*.md`, `scripts/bilan_formes.py`. `fonds/` n'est pas versionné, hormis `points_table.json`.
-Les captures non suivies de `docs/` et de la racine sont à renommer ou supprimer.

@@ -46,7 +46,7 @@ Nappe : **rouge = alimentation** (pièces de départ), **vert = déchet** (poube
       que `top` est bien la vue du DESSUS et `side` la vue RASANTE** (inversion constatée en octobre)
 - [ ] Cadrage : toute la zone d'alimentation + la zone d'échange + la poubelle visibles sur `top` ;
       marquer au scotch la position des pieds des caméras
-- [ ] **Éclairage définitif : fermer les stores, éclairage artificiel seul, puis ne plus y toucher.**
+- [ ] **Éclairage définitif : plaque blanche dressée côté fenêtre (pas de stores), éclairage artificiel, puis ne plus y toucher.**
       Le soleil qui tourne dans l'après-midi décale les couleurs et les tailles mesurées (constaté :
       fond de 14 h 46 inutilisable à 17 h).
 - [ ] `pia-masquage reglages …` : figer exposition et balance des blancs (touche `q` pour sauver)

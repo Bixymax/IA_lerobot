@@ -10,7 +10,7 @@ aux caméras** entre-temps.
 
 - [ ] Brancher les 3 caméras, les 2 bras (USB) et **les alimentations des deux bras**
 - [ ] Câbles USB des caméras (surtout `side`) bien enfoncés, fixés au scotch
-- [ ] **Stores fermés, éclairage artificiel seul.** Ne plus y toucher de la séance
+- [ ] **Pas de stores** : plaque blanche dressée côté fenêtre, éclairage artificiel. Ne plus y toucher de la séance. La lumière change : refaire le fond après environ 2 heures, de préférence travailler entre le début et le milieu d'après-midi
 - [ ] Bras au repos, table vide
 
 ## 2. Terminal
@@ -128,7 +128,7 @@ cp -r fonds ~/sauvegardes_pia/fonds_$(date +%F_%H%M)
 
 ## 10. Ensuite
 
-- Tester un modèle : `prochaine_session.md` (plan de la séance).
+- Tester un modèle : `manuel.md` (section « Tester le modèle »).
 - Faire tourner la cellule : `essai_cellule.md`.
 - Enregistrer des épisodes : `checklist_enregistrement.md` (section E et suivantes).
 
