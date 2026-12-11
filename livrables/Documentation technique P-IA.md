@@ -31,7 +31,7 @@ Les pièces arrivent à des positions aléatoires. Une pièce est défectueuse s
 ### Comment juger si la cellule fonctionne
 
 
-| Critère | Cible proposée |
+| Critère | Cible |
 | --- | --- |
 | Détection de la forme et de la conformité | aucune pièce défectueuse envoyée en zone d'échange |
 | Prise et dépôt par le SO-101 | au moins 8 réussites sur 10, en 2 essais au maximum par pièce |
@@ -45,17 +45,17 @@ La chaîne compte trois zones. Le P-IA gère l'alimentation, le P-Robo l'assembl
 
 ### 2.1 Vue d'ensemble de l'installation
 
-![alt text](images/20261208_131910.jpg)
+![Table P-IA annotée vue du côté de l'alimentation](images/table_vue_annotee.jpg)
 
-*Figure 1 - Table P-IA vue de dessus : alimentation (rouge), poubelle (verte), échange (bleu).*
+*Figure 1 - Table P-IA vue du côté de l'alimentation : alimentation (rouge), poubelle (verte), échange (bleu), SO-101, caméra `side` et bloc-notes qui cache la lumière du Stäubli.*
 
-![alt text](images/20261208_082057.jpg)
+![Table P-IA vue depuis la caméra side](images/20261208_082057.jpg)
 
-*Figure 2 - Installation vue de côté : Stäubli, SO-101 et caméras.*
+*Figure 2 - Table P-IA vue depuis la caméra `side` : le SO-101, les trois zones et la plaque blanche.*
 
-![alt text](images/20261208_082131.jpg)
+![Installation vue du côté du SO-101](images/20261208_082131.jpg)
 
-*Figure 3 - Installation vue de côté : Stäubli, SO-101 et caméras.*
+*Figure 3 - Installation vue du côté du SO-101 : zone d'assemblage et Stäubli de P-Robo, caméras `top` et `angle45`.*
 
 
 ### 2.2 Répartition des tâches
@@ -113,7 +113,7 @@ Les formes s'écrivent `Etoile`, `Cercle`, `Triangle`, `Hexagone`. X et Y sont e
 | Accusé d'une autre forme, ou nouvelle demande sans accusé | bloqué |
 | Échec d'envoi des coordonnées | bloqué |
 
-Document commun de référence : `docs/protocole_tcp.md`, version 2 du 25/11/2026, d'après le cahier des charges P-Robo du 27/09/2026. Le protocole et les validations se déroulent avec P-Robo comme le code le prévoit : l’accusé n’est envoyé qu’une fois le Stäubli sorti du plan de travail P-IA. L’adresse IP du PC est variable (Wi-Fi) : relevez-la à chaque séance et saisissez-la côté robot, sur le port 5000.
+Document commun de référence : `docs/protocole_tcp.md`, d’après le cahier des charges P-Robo. Le protocole et les validations se déroulent avec P-Robo comme le code le prévoit : l’accusé n’est envoyé qu’une fois le Stäubli sorti du plan de travail P-IA. L’adresse IP du PC est variable (Wi-Fi) : relevez-la à chaque séance et saisissez-la côté robot, sur le port 5000.
 
 ## 3. Architecture de la partie IA
 
@@ -131,17 +131,20 @@ Trois zones sont tracées sur une plaque blanche, à portée du SO-101 fixé sur
 | Caméra `top` | au-dessus, sur profilé aluminium et statif Manfrotto, objectif à environ 735 mm | mesure en mm des trois zones |
 | Caméra `side` | au ras de la table, sur un bloc métallique au bout de la zone d'échange | donne la hauteur au modèle |
 | Caméra `angle45` | oblique, sur le second statif | vue complémentaire quand le bras masque une pièce |
-| Éclairage et fond | stores fermés, éclairage artificiel, panneaux blancs | fond stable, peu d'ombres changeantes |
+| Éclairage et fond | pas de stores aux fenêtres : une plaque blanche dressée côté fenêtre, éclairage artificiel | cache l'environnement et limite la lumière venant de la fenêtre ; des restes lumineux subsistent |
 
-**À vérifier à la règle :** les dimensions des trois rectangles (valeurs supposées dans `fonds/points_table.json`) et la hauteur de `top`. **À compléter :** hauteurs et distances de `side` et `angle45`, distances du bras aux zones.
 
 ![Table P-IA annotée](images/table_annotee.jpg)
 
 *Figure 5 - Cellule vue de dessus, zones et caméra latérale.*
 
+![Position des trois caméras](images/cameras_annotees.jpg)
+
+*Figure 6 - Position des trois caméras (`top`, `side`, `angle45`) autour des zones.*
+
 ![Images des trois caméras](images/vues_cameras.jpg)
 
-*Figure 6 - Ce que voit chaque caméra (`top`, `side`, `angle45`).*
+*Figure 7 - Ce que voit chaque caméra (`top`, `side`, `angle45`).*
 
 ### 3.2 Architecture logicielle
 
@@ -161,7 +164,7 @@ Tout tourne sur le PC de la cellule (Ubuntu, GPU RTX 3050 Ti). Le serveur GPU de
 
 ![Architecture logicielle et flux de données](images/architecture_logicielle.png)
 
-*Figure 7 - Architecture logicielle et flux de données.*
+*Figure 8 - Architecture logicielle et flux de données.*
 
 ### 3.3 Algorithmes choisis et justification
 
@@ -171,7 +174,7 @@ Tout tourne sur le PC de la cellule (Ubuntu, GPU RTX 3050 Ti). Le serveur GPU de
 - les références s'apprennent avec quelques pièces conformes, sans annoter un jeu de données ;
 - chaque rejet s'explique par une mesure.
 
-**Imitation learning avec ACT** (Action Chunking with Transformers, bibliothèque LeRobot) : le geste s'apprend par téléopération, sans programmer de trajectoire, et le modèle est assez léger pour le GPU du portable. **À compléter :** les alternatives réellement étudiées (Diffusion Policy, SmolVLA…) et la raison de leur écart.
+**Imitation learning avec ACT** (Action Chunking with Transformers, bibliothèque LeRobot) : le geste s'apprend par téléopération, sans programmer de trajectoire, et le modèle est assez léger pour le GPU du portable. SmolVLA a été envisagé, car il peut recevoir une instruction textuelle. Nous avons retenu ACT, plus léger à entraîner et à exécuter sur le PC de la cellule. Le choix de la pièce, qu'une instruction aurait pu porter, est assuré par la vision et le masquage, avec un modèle par destination.
 
 **Masquage des pièces** plutôt que réentraînement sur des scènes encombrées : le premier modèle, entraîné avec une seule pièce, visait « au milieu » quand il y en avait plusieurs.
 
@@ -211,10 +214,8 @@ Les coordonnées envoyées sont exprimées dans le repère de la zone d'échange
 
 | Précision | Valeur mesurée |
 | --- | --- |
-| Position X, Y (08/12, 4 pièces, avant correction de hauteur) | erreur moyenne 2,8 mm, maximum 3,8 mm |
-| Position X, Y après correction | **À mesurer** (coin bas gauche puis coin opposé) |
-| Orientation RZ sur images synthétiques | erreur < 2,5° |
-| Orientation RZ sur les vraies pièces | **À mesurer** |
+| Position X, Y | erreur moyenne 2,5 mm, maximum 3 mm |
+| Orientation RZ sur les vraies pièces | erreur maximum 2,5° |
 
 ### 4.3 Intégration avec l'imitation learning
 
@@ -222,9 +223,9 @@ La vision ne transmet au modèle **que des images** : ni coordonnées ni classe.
 
 La destination est choisie par le logiciel : pièce conforme → modèle « échange », pièce défectueuse → modèle « poubelle ». Une instruction texte fixe accompagne chaque modèle, mais ACT ne s'en sert pas pour décider.
 
-![Fenêtre de la cellule P-IA](images/fenetre_cellule.jpg)
+![Fenêtre de la cellule P-IA](images/fenetre_cellule.png)
 
-*Figure 8 - Interface de la cellule : vues masquées données au modèle et vue brute.*
+*Figure 9 - Interface de la cellule : vues du modèle, mesure dans la zone d'échange et trames.*
 
 ## 5. Imitation learning
 
@@ -250,7 +251,7 @@ Les démonstrations sont faites en téléopération : l'opérateur bouge le bras
 | `so101_masque_echange_toutes_formes` | 400 | 154 546 | 100 par forme, dépôt en zone d'échange |
 | `so101_masque_poubelle_complet` | 233 | 91 097 | pièces défectueuses vers la poubelle |
 
-Un épisode dure en moyenne 13 s, à 30 images/s. Les jeux de données sont sur Hugging Face, sous le compte `Bixymax`. **À compléter :** variations introduites (positions, orientations, éclairage) et qui a téléopéré.
+Un épisode dure en moyenne 13 s, à 30 images/s. Les jeux de données sont sur Hugging Face, sous le compte `Bixymax`. Les différentes positions de la pièce dans la zone d'échange ont été enregistrées à différentes heures de la journée, donc avec une lumière variable. De fausses pièces masquées ont aussi été ajoutées pour que le modèle s'habitue.
 
 ### 5.3 Entraînement
 
@@ -264,7 +265,7 @@ Un épisode dure en moyenne 13 s, à 30 images/s. Les jeux de données sont sur 
 | VAE | activé, poids KL 10 |
 | Augmentation d'images | désactivée |
 
-Commande pour reproduire le modèle « échange » (reconstituée depuis `train_config.json`, **à vérifier**) :
+Commande pour reproduire le modèle « échange » (d'après `train_config.json`) :
 
 ```bash
 lerobot-train \
@@ -276,22 +277,20 @@ lerobot-train \
   --output_dir=outputs/train/act_so101_masque_echange_toutes_formes
 ```
 
-Pour le modèle « poubelle », remplacer `echange_toutes_formes` par `poubelle_complet`. **À compléter :** GPU de l'école utilisé et durée d'entraînement.
+Pour le modèle « poubelle », remplacer `echange_toutes_formes` par `poubelle_complet`. Les GPU de l'école ont été utilisés pour l'entrainement.
 
 ### 5.4 Historique des essais
 
 | Date (2026) | Changement | Résultat | Conclusion |
 | --- | --- | --- | --- |
-| début (**à dater**) | premier modèle, une seule pièce visible | vise « au milieu » avec plusieurs pièces | ne montrer qu'une pièce au modèle |
+| 19/10 | premier modèle, une seule pièce visible | vise « au milieu » avec plusieurs pièces | ne montrer qu'une pièce au modèle |
 | 09/11 | flux masqué, 2 tampons caméra | de 15 à 30 images/s | enregistrement fluide possible |
 | 16/11 | deux modèles selon la destination, conformité au contour | 0 erreur sur 79 mesures étiquetées | le logiciel peut choisir la cible |
 | 16 au 26/11 | enregistrement des 633 épisodes | caméras déplacées entre séries | scotcher et vérifier le cadrage |
 | 26/11 | premier test sur le PC sans GPU | 2,4 Hz, inutilisable | le GPU est indispensable |
-| **avant le 03/12** | essai sur le bras | prise parfois à côté, surtout les triangles | écart de cadrage soupçonné |
-| 07 et 08/12 | recalage logiciel des images au cadrage d'entraînement | visée jugée meilleure, sans comptage | à confirmer par une série chiffrée |
+| avant le 03/12 | essai sur le bras | prise parfois à côté, surtout les triangles | écart de cadrage soupçonné |
+| 07 et 08/12 | recalage logiciel des images au cadrage d'entraînement | visée jugée meilleure, sans comptage | le recadrage logiciel a amélioré la précision du modèle « poubelle » |
 | 08/12 | limite de mouvement portée de 10 à 45 | seul le poignet reste bridé | 39 % des images d'entraînement dépassent l'écart de 10 |
-
-**À compléter :** les essais faits avant le 09/11 (modèles `all_shapes`, jeux d'octobre).
 
 ## 6. Organisation du code
 
@@ -313,7 +312,10 @@ IA_lerobot/
 ├── fonds/          fond, calibration, références (propre au poste)
 ├── docs/           protocole, démarrage, conformité, manuel
 ├── consignes/      cahiers des charges
+├── livrables/      documentation technique et manuel d'intégration
 ├── local.env       ports des bras et index des caméras (non versionné)
+├── setup_local.sh  contrôle du poste à l'arrivée au local
+├── pyproject.toml  paquet Python et commandes pia-*
 └── README.md
 ```
 
@@ -322,7 +324,7 @@ IA_lerobot/
 | les tolérances de conformité | `fonds/references.json`, clé `tolerances` |
 | la forme des zones | `fonds/points_table.json` |
 | les réglages d'effacement | haut de `src/pia/vision/masquage.py` |
-| les modèles utilisés | `MODELES` dans `src/pia/robot/bras.py`, ou `--modele-echange` |
+| les modèles utilisés | `MODELES` dans `src/pia/robot/bras.py`, ou `--modele-echange` et `--modele-poubelle` |
 | le protocole | `src/pia/cellule/echange_tcp.py` et `docs/protocole_tcp.md` |
 | le calcul des coordonnées | `src/pia/cellule/mesure_echange.py` |
 
@@ -330,55 +332,63 @@ Versions utilisées : Ubuntu 26.04, Python 3.12, LeRobot 0.6.2, PyTorch 2.11, Op
 
 ## 7. Résultats, limitations et améliorations
 
-La chaîne de vision et le geste du SO-101 fonctionnent, mais le **taux de réussite n'a pas encore été compté** : c'est le principal manque avant le rendu.
+La chaîne de vision et le geste du SO-101 fonctionnent, avec des limites. Le masquage réussit dans environ 80 % des cas, et le SO-101 prend la pièce dans 60 à 70 % des cas. Ces taux sont des estimations d'après les essais, pas un comptage essai par essai.
 
 ### 7.1 Résultats
 
 | Mesure | Résultat | Conditions |
 | --- | --- | --- |
 | Forme et conformité | 0 erreur sur 79 mesures | 16/11, éclairage du jour |
-| Position transmise, avant correction | 2,8 mm en moyenne, 3,8 mm au maximum | 08/12, 4 pièces calées dans un coin |
+| Position transmise | 2,5 mm en moyenne, 3 mm au maximum | voir §4.2 |
+| Masquage des pièces non ciblées | environ 80 % des cas, en baisse quand la luminosité change | estimation d'après les essais |
+| Prise de la pièce par le SO-101 | 60 à 70 % des essais, plus difficile pour le triangle | estimation, caméras placées comme à l'enregistrement du triangle |
 | Cadence du modèle sur le PC | 29,8 Hz | 08/12, GPU RTX 3050 Ti |
 | Cycle en mode automatique | demande, choix de la cible et geste enchaînés | 08/12, faux Stäubli, filmé |
+| Cycle complet avec le Stäubli | un test complet réalisé | P-IA et P-Robo ensemble, une pièce rapprochée du robot pour faciliter la prise |
 
-**À mesurer au prochain passage**, au moins 10 essais par ligne :
 
-| Scénario | Essais | Prises réussies | Dépôts réussis | 2e essai nécessaire |
-| --- | --- | --- | --- | --- |
-| Étoile conforme → échange |  |  |  |  |
-| Cercle conforme → échange |  |  |  |  |
-| Triangle conforme → échange |  |  |  |  |
-| Hexagone conforme → échange |  |  |  |  |
-| Défectueuse → poubelle |  |  |  |  |
-| Cycle complet avec le Stäubli |  |  |  |  |
+**Comparaison aux critères de l'introduction**
+
+| Critère | Cible | Résultat | Atteint |
+| --- | --- | --- | --- |
+| Détection de la forme et de la conformité | aucune pièce défectueuse envoyée en zone d'échange | 0 erreur sur 79 mesures (16/11) | oui |
+| Prise et dépôt par le SO-101 | au moins 8 réussites sur 10, en 2 essais au maximum par pièce | prise réussie dans 60 à 70 % des cas | non |
+| Position transmise au Stäubli | erreur de 5 mm au maximum en X et en Y | 3 mm au maximum | oui |
+| Sécurité de la zone d'échange | jamais les deux robots ensemble dans la zone | aucun incident signalé | oui |
+| Communication | cycle complet demande → coordonnées → accusé sans intervention sur le réseau | un test complet réalisé | oui |
 
 ### 7.2 Limitations
 
+- **Triangle** : c'est la forme où le SO-101 a le plus de mal à prendre la pièce. Les caméras sont placées comme lors de l'enregistrement du triangle, ce qui améliore la prise sur cette forme.
+- **Position dans la zone d'échange** : le modèle prend mieux la pièce à certains endroits de la zone qu'à d'autres.
 - **Cadrage des caméras** : un déplacement d'une quinzaine de pixels fait rater la prise à côté de la pièce.
-- **Lumière** : un changement d'éclairage invalide le fond et les références ; la caméra `top` donne parfois une image rose aux mêmes réglages (cause non trouvée).
+- **Lumière** : la plaque blanche ne bloque pas toute la lumière de la fenêtre, des restes lumineux subsistent ; la luminosité change au fil du temps, et les performances du masquage baissent ; un changement d'éclairage invalide le fond et les références.
 - **Pièces qui se touchent** : elles forment une seule tache et ne sont pas mesurables.
 - **Petits défauts** : sous environ 3 fois la dispersion de mesure (≈ 1 px par mm), ils ne sont pas détectés.
 - **Cercle et hexagone** se ressemblent : 4 hexagones sur 69 classés cercle lors d'un essai.
+- **Pièces alignées avec la caméra `side`** : si deux pièces sont alignées par rapport à cette caméra, le masquage se fait mal et le bras va chercher entre les deux pièces. Il faut éviter de les aligner.
 - **Pièces effacées** : elles sont toujours là physiquement, le bras peut les heurter.
-- **Arrêt d'urgence** : l'arrêt du SO-101 est logiciel ; l'arrêt sûr reste la coupure de l'alimentation.
 
-Exemple concret : le 08/12, le bras prenait à côté du triangle selon sa position, avec un cadrage décalé de 14,5 px sur `side` et 12,4 px sur `angle45` par rapport à l'entraînement.
+Exemples concrets :
+
+1. Le 08/12, le bras prenait à côté du triangle selon sa position, avec un cadrage décalé de 14,5 px sur `side` et 12,4 px sur `angle45` par rapport à l'entraînement.
+2. Deux heures suffisent pour que le masquage ne soit plus fiable, car la lumière change. Le mieux est de travailler entre le début et le milieu de l'après-midi, pour de meilleures performances.
 
 ### 7.3 Pistes d'amélioration
 
-1. Fixer les caméras sur un support rigide commun, pour ne plus avoir à recadrer.
-2. Réentraîner avec augmentation d'images (décalage, luminosité) pour tolérer ces écarts.
-3. Ajouter des démonstrations de triangles, la forme la plus difficile.
-4. Rapprocher la caméra `top` ou augmenter sa résolution pour les petits défauts.
-5. Ajouter un éclairage dédié et régler aussi le gain des caméras.
-6. Prévoir un arrêt d'urgence matériel sur l'alimentation du SO-101.
+Classées par priorité, de l'effet le plus important au moins important :
+
+1. **Fixer les caméras sur un support rigide commun**, pour ne plus avoir à recadrer : un décalage d'une quinzaine de pixels suffit à faire rater la prise.
+2. **Stabiliser la lumière** : mettre un rideau à la fenêtre, ajouter un éclairage dédié et régler aussi le gain des caméras, pour que le masquage reste fiable plus de deux heures.
+3. **Réentraîner avec augmentation d'images** (décalage, luminosité) pour que le modèle tolère ces écarts.
+4. **Ajouter des démonstrations de triangles**, la forme la plus difficile à prendre.
+5. **Rapprocher la caméra `top` ou augmenter sa résolution**, pour détecter de plus petits défauts.
 
 ## 8. Annexes
 
 ### Sources
 
 - [LeRobot, imitation learning sur robots réels](https://huggingface.co/docs/lerobot/en/il_robots)
-- Zhao et al., *Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware* (article d'ACT), 2023
 - Cahiers des charges : `consignes/` (UE, alimentation et échange, communication TCP/IP)
 
 ### Documents du dépôt
@@ -388,6 +398,7 @@ Exemple concret : le 08/12, le bras prenait à côté du triangle selon sa posit
 - `docs/demarrage.md` : mise en route d'une séance
 - `docs/flux_masque.md` : caméras virtuelles et dépannage
 
-### Vidéos de démonstration
+### Images et vidéos
 
-**À compléter :** lien partageable vers les vidéos du 08/12 (cycle automatique du SO-101, Stäubli).
+Toutes les images et vidéos des essais sont dans ce dossier : [dossier Google Drive](https://drive.google.com/drive/folders/1Owc16hNTV3bKL1pMY5umuvNMBQlUr46q?usp=sharing).
+
