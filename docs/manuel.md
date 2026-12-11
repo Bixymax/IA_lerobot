@@ -91,16 +91,16 @@ Détails : `flux_masque.md` et `checklist_enregistrement.md`.
 Les commandes tiennent sur **une seule ligne** (collées sur plusieurs, elles ont déjà échoué).
 LeRobot ajoute la date au nom du dataset.
 
-### Modèle « zone d'échange » (remplacer `<forme>`)
+### Modèle « zone d'échange »
 
 ```bash
-lerobot-record --robot.type=so101_follower --robot.port=$PORT_FOLLOWER --robot.id=my_awesome_follower_arm --robot.cameras='{ side: {type: opencv, index_or_path: 10, width: 640, height: 480, fps: 30}, top: {type: opencv, index_or_path: 11, width: 640, height: 480, fps: 30}, angle45: {type: opencv, index_or_path: 12, width: 640, height: 480, fps: 30} }' --teleop.type=so101_leader --teleop.port=$PORT_LEADER --teleop.id=my_awesome_leader_arm --dataset.repo_id=Bixymax/so101_masque_echange_<forme> --dataset.num_episodes=50 --dataset.episode_time_s=20 --dataset.reset_time_s=10 --dataset.single_task="Prendre la pièce visible et la mettre dans la zone d'échange" --dataset.streaming_encoding=true --dataset.encoder_threads=2 --dataset.push_to_hub=true --display_data=true
+lerobot-record --robot.type=so101_follower --robot.port=$PORT_FOLLOWER --robot.id=my_awesome_follower_arm --robot.cameras='{ side: {type: opencv, index_or_path: 10, width: 640, height: 480, fps: 30}, top: {type: opencv, index_or_path: 11, width: 640, height: 480, fps: 30}, angle45: {type: opencv, index_or_path: 12, width: 640, height: 480, fps: 30} }' --teleop.type=so101_leader --teleop.port=$PORT_LEADER --teleop.id=my_awesome_leader_arm --dataset.repo_id=Bixymax/so101_masque_echange_toutes_formes --dataset.num_episodes=50 --dataset.episode_time_s=20 --dataset.reset_time_s=10 --dataset.single_task="Prendre la pièce visible et la mettre dans la zone d'échange" --dataset.streaming_encoding=true --dataset.encoder_threads=2 --dataset.push_to_hub=true --display_data=true
 ```
 
 ### Modèle « poubelle » (flux avec `--forme defaut`)
 
 ```bash
-lerobot-record --robot.type=so101_follower --robot.port=$PORT_FOLLOWER --robot.id=my_awesome_follower_arm --robot.cameras='{ side: {type: opencv, index_or_path: 10, width: 640, height: 480, fps: 30}, top: {type: opencv, index_or_path: 11, width: 640, height: 480, fps: 30}, angle45: {type: opencv, index_or_path: 12, width: 640, height: 480, fps: 30} }' --teleop.type=so101_leader --teleop.port=$PORT_LEADER --teleop.id=my_awesome_leader_arm --dataset.repo_id=Bixymax/so101_masque_poubelle_3 --dataset.num_episodes=50 --dataset.episode_time_s=20 --dataset.reset_time_s=10 --dataset.single_task="Prendre la pièce défectueuse visible et la mettre dans la zone poubelle" --dataset.streaming_encoding=true --dataset.encoder_threads=2 --dataset.push_to_hub=true --display_data=true
+lerobot-record --robot.type=so101_follower --robot.port=$PORT_FOLLOWER --robot.id=my_awesome_follower_arm --robot.cameras='{ side: {type: opencv, index_or_path: 10, width: 640, height: 480, fps: 30}, top: {type: opencv, index_or_path: 11, width: 640, height: 480, fps: 30}, angle45: {type: opencv, index_or_path: 12, width: 640, height: 480, fps: 30} }' --teleop.type=so101_leader --teleop.port=$PORT_LEADER --teleop.id=my_awesome_leader_arm --dataset.repo_id=Bixymax/so101_masque_poubelle_complet --dataset.num_episodes=50 --dataset.episode_time_s=20 --dataset.reset_time_s=10 --dataset.single_task="Prendre la pièce défectueuse visible et la mettre dans la zone poubelle" --dataset.streaming_encoding=true --dataset.encoder_threads=2 --dataset.push_to_hub=true --display_data=true
 ```
 
 ---
@@ -124,5 +124,5 @@ Modèle par défaut : `Bixymax/act_so101_masque_echange_toutes_formes`, 30 s. Po
 DUREE=45 MODELE=Bixymax/autre_modele ./scripts/rollout_echange.sh
 ```
 
-> **Avant le premier essai** : le script bride le mouvement avec `--robot.max_relative_target=10`.
-> 39 % des images d'entraînement dépassent cet écart ; la valeur proposée est 45.
+> Le script limite le mouvement avec `--robot.max_relative_target=45` (avec 10, le bras était trop
+> bridé : 39 % des images d'entraînement dépassent cet écart).

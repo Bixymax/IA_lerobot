@@ -1,6 +1,7 @@
-# Essai de la cellule en deux étapes (communication + modèle « échange »)
+# Essai de la cellule (communication et modèles)
 
-Le programme reçoit la demande, montre la cible et mesure la pièce ; **vous** lancez le modèle.
+La cellule reçoit la demande, montre la cible, lance le modèle, mesure la pièce et répond : c'est le
+mode automatique, par défaut. Pour un premier essai, `--manuel` vous laisse lancer le modèle (§2).
 Protocole : `docs/protocole_tcp.md`.
 
 ## À la maison (sans matériel)
@@ -21,7 +22,7 @@ Terminal 1 : `o` (zone libre), puis `v` (coordonnées) ou `x` (NONE).
       ses coins définissent le repère envoyé au Stäubli
 - [ ] Hauteur de l'objectif de `top` au-dessus de la table, épaisseur des pièces
 
-### 2. Essai du modèle seul, sans le Stäubli
+### 2. Essai du modèle seul en `--manuel`, sans le Stäubli
 
 ```bash
 # terminal 1 (remplace flux_masque.py, qui ne doit pas tourner en même temps)
@@ -86,41 +87,40 @@ Quitter avec le bras hors repos laisse le couple : le soutenir avant de couper l
 **Tri vers la poubelle** : le geste s'arrête dès qu'une nouvelle pièce est immobile dans le rectangle
 **vert** et que le bras en est sorti (sinon au bout de `--duree`). Vider le rectangle de temps en temps.
 
-**`--recaler-poubelle`** (provisoire) : les caméras n'avaient pas la même place pendant les
-enregistrements « échange » et « poubelle ». Les caméras restent placées pour « échange » ; pendant le
-tri, les images envoyées au modèle sont décalées au cadrage « poubelle » (bords noirs). La détection
-et les mesures gardent l'image d'origine. Le décalage est estimé sur le fond : le refaire après tout
-déplacement de caméra.
+**Recalage logiciel** (actif par défaut) : les caméras n'avaient pas la même place pendant les
+différentes séries d'enregistrement. Les images envoyées au modèle sont décalées au cadrage de la
+forme demandée (triangle, rond ; étoile et hexagone : `echange` ; tri : `poubelle`), avec des bords
+noirs. La détection et les mesures gardent l'image d'origine. Le décalage est estimé au démarrage sur
+le fond : refaire le fond après tout déplacement de caméra. Pour le couper : `--no-recaler-echange`,
+`--no-recaler-poubelle`. `pia-flux` (enregistrement) ne recale rien sans qu'on le demande.
 
 `--hauteur-camera` et `--epaisseur` sont lus dans `local.env` (`HAUTEUR_CAMERA`, `EPAISSEUR`).
 
-### 3. Liaison RJ45 avec le Stäubli
+### 3. Liaison Wi-Fi avec le Stäubli
 
-IP à obtenir de P-Robo (exemple ci-dessous). Internet continue par le Wi-Fi.
+L'adresse IP du PC est **variable** : la relever à chaque séance et la saisir côté robot
+(port 5000).
 
 ```bash
-ip -br link                                   # nom du port filaire (eno1, enp…)
-nmcli con add type ethernet ifname eno1 con-name staubli \
-    ipv4.method manual ipv4.addresses 192.168.0.10/24 ipv4.never-default yes ipv6.method disabled
-nmcli con up staubli
-ping <ip du contrôleur J205>
+hostname -I                                   # adresse du PC sur le Wi-Fi
 sudo ufw status                               # si actif : sudo ufw allow 5000/tcp
 ```
 
-Premier essai avec le robot : `pia-echange --host 192.168.0.10` (coordonnées fictives,
-**mouvement du Stäubli désactivé**), puis la cellule complète avec le même `--host`.
+Premier essai avec le robot : `pia-echange` (coordonnées fictives, **mouvement du Stäubli
+désactivé**), puis la cellule complète.
 
-`--host` = l'IP **filaire** du PC : sans lui, le serveur écoute aussi sur le Wi-Fi, et toute
-connexion venue de là remplace celle du robot (la cellule se bloque).
+Le serveur écoute sur toutes les interfaces et toute nouvelle connexion remplace celle du robot
+(la cellule se bloque s'il a la zone) : ne lancer aucun autre client (`faux_staubli.py`,
+`test_connexion.py`) pendant que le robot est connecté.
 
 ## Limites
 
 - Aperçu et modèle tournent en même temps : si `lerobot-rollout` signale une boucle trop lente,
   réduire `--detection-hz` ou `--echelle`, ou lancer avec `--sans-apercu`.
-- La cellule **ne commande pas le SO-101**. Elle refuse d'envoyer tant qu'un programme
+- Avec `--manuel`, la cellule **ne commande pas le SO-101**. Elle refuse d'envoyer tant qu'un programme
   `lerobot-*` tourne et affiche « ARRÊTEZ LE SO-101 » s'il en démarre un pendant que le Stäubli a
   la zone, mais elle ne l'arrête pas.
-- Lancer `rollout_echange.sh` bras au repos : LeRobot revient à la position de départ.
+- Avec `--manuel`, lancer `rollout_echange.sh` bras au repos : LeRobot revient à la position de départ.
 - Réglages au besoin : `--seuil-encombrement` (la valeur courante est affichée sur la vue brute),
   `--delai-none` (0 = jamais de `NONE` automatique), `--echelle`, `--sans-apercu`.
 

@@ -37,7 +37,7 @@ from pia.vision.calibration import Calibration
 from pia.vision.conformite import FORMES as NOMS_FORMES, References
 from pia.vision.masquage import (FPS, HAUTEUR, LARGEUR, Masqueur, appliquer_reglages_dossier,
                                  choisir_cible, executer, ouvrir_camera, parse_cams)
-from pia.vision.recadrage import corrections_logicielles, recaler
+from pia.vision.recadrage import corrections_par_forme, recaler
 from pia.vision.selection import Selection
 
 FORMES = {"t": "triangle", "r": "rond", "h": "hexagone", "e": "etoile", "d": "defaut"}
@@ -182,7 +182,7 @@ class FluxMasque:
         self.creer_sortie = creer_sortie
         self.horloge = horloge
         self.diagnostic = False                 # True : affiche dans le terminal ce que voit le détecteur
-        self.corrections = {}      # {camera: matrice}, appliquées seulement au mode « defaut »
+        self.corrections = {}      # {forme: {camera: matrice}}, voir corrections_par_forme
         self.verrou = threading.Lock()
         self._forme = forme
         self._brut = False
@@ -330,11 +330,11 @@ class FluxMasque:
             e["en_cours"] = False
 
     def publier(self, nom, frame):
-        """Image envoyée au robot : masquée, puis recalée si le modèle « poubelle » la lit.
+        """Image envoyée au robot : masquée, puis recalée au cadrage d'entraînement de la forme choisie.
         La détection et les mesures gardent l'image non recalée."""
         image = self.traiter(nom, frame)
-        M = self.corrections.get(nom)
-        if M is None or self.forme != "defaut" or self.brut:
+        M = self.corrections.get(self.forme, {}).get(nom)
+        if M is None or self.brut:
             return image
         return recaler(image, M)
 
@@ -532,9 +532,8 @@ def lancer(args):
     flux = FluxMasque(masqueur, cams, sorties, forme=forme, detection_hz=args.detection_hz,
                       selection=selection, asynchrone=True)
     flux.diagnostic = args.diagnostic
-    if args.recaler_poubelle:
-        flux.corrections = corrections_logicielles(
-            "poubelle", {nom: masqueur.fonds[nom] for nom, _ in cams})
+    flux.corrections = corrections_par_forme({nom: masqueur.fonds[nom] for nom, _ in cams},
+                                             args.recaler_echange, args.recaler_poubelle)
     if args.sans_masquage:
         flux.mode_brut(True)
     flux.demarrer()
@@ -594,6 +593,8 @@ def main():
     ap.add_argument("--diagnostic", action="store_true",
                     help="affiche les pièces détectées (forme, teinte h) dans le terminal et, avec --apercu, les encadre ; "
                          "orange = effacée, vert = montrée")
+    ap.add_argument("--recaler-echange", action="store_true",
+                    help="provisoire : décaler les images au cadrage d'entraînement de la forme")
     ap.add_argument("--recaler-poubelle", action="store_true",
                     help="provisoire : avec --forme defaut, décaler les images au cadrage « poubelle »")
     ap.add_argument("--echelle", type=float, default=0.6)

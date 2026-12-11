@@ -1,8 +1,8 @@
 # Protocole TCP/IP commun P-IA ↔ P-Robo (zone d'échange)
 
-**Statut : v2, à valider par les deux pôles.** Reprend le cahier des charges de P-Robo
+**Statut : v2, fonctionne avec P-Robo comme le code le prévoit.** Reprend le cahier des charges de P-Robo
 (`consignes/4_PRobo_CommunicationTCPIP.pdf`, 27/09/2026) pour les messages, et
-précise ce qu'il laisse ouvert (§4, §5, §7). Remplace la proposition JSON précédente.
+précise ce qu'il laisse ouvert (§4, §5). Remplace la proposition JSON précédente.
 Implémentation côté P-IA : `echange_tcp.py` (dialogue), `mesure_echange.py` (coordonnées),
 `cellule.py` (enchaînement).
 
@@ -10,8 +10,8 @@ Implémentation côté P-IA : `echange_tcp.py` (dialogue), `mesure_echange.py` (
 
 | Élément | Valeur |
 |---|---|
-| Rôles | PC P-IA = **serveur**, contrôleur Stäubli (port J205) = **client** |
-| Liaison | câble RJ45 direct, IP fixes **à convenir** |
+| Rôles | PC P-IA = **serveur**, contrôleur Stäubli = **client** |
+| Liaison | Wi-Fi ; l'IP du PC est **variable** : la relever à chaque séance et la saisir côté robot |
 | Port | TCP **5000** |
 | Trames | texte ASCII, champs séparés par `,`, fin par `@` (code 64), **sans retour à la ligne** |
 | Nagle | désactivé des deux côtés |
@@ -46,7 +46,7 @@ Stäubli                                   PC P-IA (SO-101)
   │◀── ACK-End@ ───────────────────────────│  le SO-101 peut retravailler
 ```
 
-## 4. Repère `fEchange` et orientation (**à valider**)
+## 4. Repère `fEchange` et orientation
 
 - Zone d'échange : rectangle **bleu** de la nappe (148 × 210 mm, à mesurer).
 - **Origine** : coin **bas gauche** vu par la caméra du dessus (côté SO-101).
@@ -75,11 +75,11 @@ Stäubli entre l'envoi des coordonnées et son ACK.
 
 Exigences côté P-IA :
 
-- Coordonnées envoyées seulement après validation de l'opérateur, aucun programme LeRobot actif,
-  zone dégagée et mesures stables sur plusieurs images.
+- Coordonnées envoyées seulement si le SO-101 est au repos (aucun programme LeRobot actif), la
+  zone dégagée et les mesures stables sur plusieurs images.
 - Jamais de message non demandé ni répété (il resterait dans le tampon du robot).
 
-Exigence côté P-Robo (**à confirmer**) :
+Exigence côté P-Robo :
 
 - `ACK-Done` / `ACK-NotDone` envoyés **seulement quand le bras est physiquement hors du plan de
   travail P-IA** (pas seulement `bCOM_ZoneAutorisee = false`).
@@ -107,15 +107,3 @@ jusqu'à ce que l'opérateur confirme que le Stäubli est hors de la zone, touch
 | Les deux cellules | `pia-cellule …` | |
 
 Les tests T5 à T7 (trames volontairement fausses) restent à faire avec Hercules.
-
-## 7. Points à valider avec P-Robo
-
-1. Le cahier des charges du 27/09 est-il la dernière version ?
-2. ACK envoyé seulement bras sorti (§5) ?
-3. Le Stäubli passe-t-il au-dessus du reste de la table (caméras, SO-101) ?
-4. Repère `fEchange` et convention RZ (§4) ; précision nécessaire en X, Y, RZ.
-5. IP et masque du port J205 ; IP à donner au PC P-IA.
-6. Épaisseur des pièces en mm (sert à P-IA pour corriger la position vue par la caméra).
-7. Après `NONE`, le robot envoie-t-il un ACK ou directement une nouvelle demande ?
-8. Peut-il envoyer un second `GET-Query` avant l'ACK ?
-9. Après `ACK-NotDone` : nouvelle mesure à la demande suivante, 3 essais au maximum ?

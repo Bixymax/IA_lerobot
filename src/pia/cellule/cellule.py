@@ -52,7 +52,7 @@ from pia.cellule.mesure_echange import (Releve, RepereEchange, SYMETRIE, VisionE
                                         orientation)
 from pia.commun import affichage as aff
 from pia.flux.flux_masque import FluxMasque, SORTIES_DEFAUT, verifier_sorties
-from pia.vision.recadrage import corrections_logicielles
+from pia.vision.recadrage import corrections_par_forme
 from pia.robot.bras import BrasDistant, MODELES
 from pia.vision.calibration import Calibration, charger_points
 from pia.vision.conformite import FORMES, References
@@ -719,9 +719,8 @@ def lancer(args):
     selection = Selection(masqueur, calib, refs, camera_ref=args.camera_ref)
     flux = FluxMasque(masqueur, cams, sorties, forme=None, detection_hz=args.detection_hz,
                       selection=selection, asynchrone=True)
-    if args.recaler_poubelle:
-        flux.corrections = corrections_logicielles(
-            "poubelle", {nom: masqueur.fonds[nom] for nom, _ in cams})
+    flux.corrections = corrections_par_forme({nom: masqueur.fonds[nom] for nom, _ in cams},
+                                             args.recaler_echange, args.recaler_poubelle)
     try:
         serveur = ServeurEchange(args.host, args.port)
     except OSError as e:
@@ -837,8 +836,11 @@ def analyseur():
                     help="mm, épaisseur des pièces (défaut : $EPAISSEUR)")
     ap.add_argument("--echelle", type=float, default=0.7, help="taille de l'aperçu")
     ap.add_argument("--sans-apercu", action="store_true")
-    ap.add_argument("--recaler-poubelle", action="store_true",
-                    help="provisoire : pendant le tri, décaler les images au cadrage « poubelle »")
+    ap.add_argument("--recaler-echange", action=argparse.BooleanOptionalAction, default=True,
+                    help="pendant l'échange, décaler les images au cadrage d'entraînement de la "
+                         "forme demandée (défaut : oui)")
+    ap.add_argument("--recaler-poubelle", action=argparse.BooleanOptionalAction, default=True,
+                    help="pendant le tri, décaler les images au cadrage « poubelle » (défaut : oui)")
     ap.add_argument("--verbeux", action="store_true", help="messages du décodeur JPEG")
     ap.add_argument("--auto", action="store_true", default=True,
                     help="(par défaut) la cellule pilote le bras : tout s'enchaîne seul "

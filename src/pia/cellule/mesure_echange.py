@@ -161,12 +161,16 @@ class VisionEchange:
             ox, oy = p["origine"]
             couvert[ys + oy, xs + ox] = 255
             brut = np.array([m["x"], m["y"]])
-            centre = self.repere.vers_echange(self._corriger(brut, taille))[0]
+            # la correction de hauteur vaut pour le DESSUS de la pièce : l'appliquer au centre de
+            # toute la silhouette (dessus + flanc visible) corrigerait trop
+            ys, xs = np.nonzero(self._dessus(plein, (ox, oy), taille))
+            sommet = self.calib.vers_table(self.camera, [(xs.mean() + ox, ys.mean() + oy)], taille)[0]
+            centre = self.repere.vers_echange(self._corriger(sommet, taille))[0]
             if not self.repere.contient(centre):
                 continue
             v = juger(m, self.refs)
-            if v["forme"] == "triangle":           # la face latérale fausserait la pointe
-                ys, xs = np.nonzero(self._dessus(plein, (ox, oy), taille))
+            if v["forme"] != "triangle":           # la face latérale fausserait la pointe
+                ys, xs = np.nonzero(plein)
             contour = self.calib.vers_table(self.camera, np.stack([xs + ox, ys + oy], 1), taille)
             pieces.append({"forme": v["forme"], "couleur": v["couleur"], "conforme": v["conforme"],
                            "raisons": v["raisons"], "ambigue": v["forme_ambigue"],

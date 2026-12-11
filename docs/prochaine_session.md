@@ -42,10 +42,9 @@
        Viser au moins 10 essais par modèle.
 8. [ ] Si « échange » marche : cellule avec le faux Stäubli (`docs/essai_cellule.md`), écart X / Y / RZ.
        Mesurer avant : rectangle bleu, hauteur de l'objectif de `top`, épaisseur des pièces
-9. [ ] Si P-Robo est disponible : questions de `docs/protocole_tcp.md` §7, puis liaison RJ45
+9. [ ] Si P-Robo est disponible : liaison Wi-Fi (`docs/essai_cellule.md` §3)
 
-**À décider** : inscrire 45 dans `scripts/rollout_echange.sh` (il contient encore 10) après un essai
-réussi.
+`scripts/rollout_echange.sh` limite le mouvement à 45 (changé le 11/12).
 
 ## Travail à la maison du 2026-12-03 (suite) : nouvelle structure du code (branche `structure-src`)
 
@@ -96,8 +95,8 @@ prise (surtout « échange » ; les triangles sont les plus durs). Les caméras 
 - Nouveau : `echange_tcp.py` réécrit selon le PDF de P-Robo, `mesure_echange.py`, `cellule.py`,
   `scripts/rollout_echange.sh`, `scripts/faux_staubli.py`. Tests et essai avec caméras simulées OK.
 - **À faire au local** : suivre `docs/essai_cellule.md` (modèle « échange » avec le faux Stäubli,
-  précision X/Y/RZ à la règle, puis liaison RJ45).
-- **À envoyer à P-Robo** : `docs/protocole_tcp.md` (questions au §7).
+  précision X/Y/RZ à la règle, puis liaison Wi-Fi).
+- **À envoyer à P-Robo** : `docs/protocole_tcp.md`.
 - Plus tard : dataset poubelle, puis lancement automatique du modèle.
 
 ## Séance du 2026-11-23 (résumé, le plus récent d'abord)

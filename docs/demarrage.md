@@ -24,7 +24,7 @@ nvidia-smi
 ```
 
 - Une seule activation : l'invite doit afficher `(lerobot)`, **ni `(.venv)`, ni `(base)` en plus**.
-- Branche attendue : `structure-src`.
+- Branche attendue : `main`.
 - `nvidia-smi` doit afficher la RTX 3050 Ti, sinon le modèle tournera à 2 img/s.
 - `setup_local.sh` : corriger chaque ✗. Il affiche les index des caméras et les ports des bras.
 
