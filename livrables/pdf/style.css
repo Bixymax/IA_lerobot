@@ -1,4 +1,4 @@
-/* Mise en page du PDF de la documentation technique (voir construire_pdf.py). */
+/* Mise en page des PDF des livrables (voir construire_pdf.py). */
 @page {
   size: A4;
   margin: 18mm 18mm 20mm 18mm;
@@ -55,3 +55,28 @@ th code { background: rgba(255,255,255,0.22); color: white; }
 
 /* Ordinogramme du cycle : le plus grand possible, sur une page entière */
 figure img[src*="ordinogramme"] { max-height: 228mm; }
+
+/* Manuel : avertissements, listes de contrôle, étapes suivies de commandes */
+blockquote { margin: 4mm 0; padding: 2.5mm 4mm; border-left: 2.5pt solid #c0272d; background: #fbeeee; break-inside: avoid; }
+blockquote p { margin: 0; }
+li.case { list-style: "☐  "; }
+pre { margin: 2mm 0 3.5mm; }
+ol { margin: 2mm 0; }
+
+/* Manuel : plus compact (8 à 15 pages demandées) */
+.manuel { font-size: 9.5pt; line-height: 1.35; }
+.manuel h2 { margin-bottom: 4mm; }
+.manuel h3 { margin: 4.5mm 0 1.5mm; }
+.manuel p { margin: 1.6mm 0; }
+.manuel table { margin: 2mm 0 3mm; font-size: 8.2pt; }
+.manuel td { padding: 0.9mm 2mm; }
+.manuel th { padding: 1.1mm 2mm; }
+.manuel pre { margin: 1.2mm 0 2mm; padding: 1.8mm 3mm; font-size: 7.6pt; }
+.manuel figure { margin: 2mm 0 3mm; }
+.manuel figure img { max-height: 68mm; }
+.manuel figure img[src*="bras_fixation"] { max-height: 72mm; }
+.manuel figure img[src*="branchements"] { max-height: 70mm; }
+.manuel figure img[src*="fenetres_etats"] { max-height: 88mm; }
+.manuel .couverture .photo img { height: 138mm; }
+.manuel .couverture dl { font-size: 10.5pt; }
+.manuel figure img[src*="cameras_annotees"] { max-height: 58mm; }

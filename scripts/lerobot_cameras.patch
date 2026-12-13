@@ -1,0 +1,35 @@
+diff --git a/src/lerobot/cameras/opencv/camera_opencv.py b/src/lerobot/cameras/opencv/camera_opencv.py
+index bdcc7e17..203fa2b4 100644
+--- a/src/lerobot/cameras/opencv/camera_opencv.py
++++ b/src/lerobot/cameras/opencv/camera_opencv.py
+@@ -404,7 +404,7 @@ class OpenCVCamera(Camera):
+             raise RuntimeError(f"{self} read thread is not running.")
+ 
+         self.new_frame_event.clear()
+-        frame = self.async_read(timeout_ms=10000)
++        frame = self.async_read(timeout_ms=100000)
+ 
+         read_duration_ms = (time.perf_counter() - start_time) * 1e3
+         logger.debug(f"{self} read took: {read_duration_ms:.1f}ms")
+@@ -537,7 +537,7 @@ class OpenCVCamera(Camera):
+                         logger.warning(f"{self} read thread remained alive after releasing the capture.")
+ 
+     @check_if_not_connected
+-    def async_read(self, timeout_ms: float = 200) -> NDArray[Any]:
++    def async_read(self, timeout_ms: float = 20000) -> NDArray[Any]:
+         """
+         Reads the latest available frame asynchronously.
+ 
+diff --git a/src/lerobot/cameras/opencv/configuration_opencv.py b/src/lerobot/cameras/opencv/configuration_opencv.py
+index 8ae57fe3..b3023016 100644
+--- a/src/lerobot/cameras/opencv/configuration_opencv.py
++++ b/src/lerobot/cameras/opencv/configuration_opencv.py
+@@ -61,7 +61,7 @@ class OpenCVCameraConfig(CameraConfig):
+     index_or_path: int | Path
+     color_mode: ColorMode = ColorMode.RGB
+     rotation: Cv2Rotation = Cv2Rotation.NO_ROTATION
+-    warmup_s: int = 1
++    warmup_s: int = 10
+     fourcc: str | None = None
+     backend: Cv2Backends = Cv2Backends.ANY
+ 

@@ -121,7 +121,7 @@ La cellule P-IA sépare deux rôles : le logiciel de vision **décide** quelle p
 
 ### 3.1 Design physique
 
-Trois zones sont tracées sur une plaque blanche, à portée du SO-101 fixé sur le côté de la table.
+Trois zones sont tracées sur une plaque blanche, à portée du SO-101 fixé sur le côté de la table. Le matériel, les cotes et le montage pas à pas sont décrits dans le manuel d'intégration (section 1).
 
 | Élément | Disposition | Raison |
 | --- | --- | --- |
@@ -397,6 +397,7 @@ Classées par priorité, de l'effet le plus important au moins important :
 - `docs/conformite.md` : mesures et tolérances
 - `docs/demarrage.md` : mise en route d'une séance
 - `docs/flux_masque.md` : caméras virtuelles et dépannage
+- Manuel d'intégration P-IA : montage, installation, calibrage, lancement et maintenance de la cellule
 
 ### Images et vidéos
 
