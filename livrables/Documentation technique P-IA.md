@@ -57,6 +57,10 @@ La chaîne compte trois zones. Le P-IA gère l'alimentation, le P-Robo l'assembl
 
 *Figure 3 - Installation vue du côté du SO-101 : zone d'assemblage et Stäubli de P-Robo, caméras `top` et `angle45`.*
 
+![Table annotée staubli vue du côté de l'alimentation](images/staubli_annote.jpg)
+
+*Figure 4 - Installation complète annotée : zones d'alimentation, poubelle, échange et assemblage, avec le SO-101 (P-IA) et le Stäubli (P-Robo).*
+
 
 ### 2.2 Répartition des tâches
 
@@ -85,7 +89,7 @@ Les pièces sont déposées à la demande, une seule à la fois : la zone d'éch
 
 ![Ordinogramme du cycle de la cellule](images/ordinogramme_cycle.png)
 
-*Figure 4 - Pipeline de bout en bout, P-IA et P-Robo.*
+*Figure 5 - Pipeline de bout en bout, P-IA et P-Robo.*
 
 ### 2.4 Communication entre le P-IA et le P-Robo
 
@@ -136,15 +140,15 @@ Trois zones sont tracées sur une plaque blanche, à portée du SO-101 fixé sur
 
 ![Table P-IA annotée](images/table_annotee.jpg)
 
-*Figure 5 - Cellule vue de dessus, zones et caméra latérale.*
+*Figure 6 - Cellule vue de dessus, zones et caméra latérale.*
 
 ![Position des trois caméras](images/cameras_annotees.jpg)
 
-*Figure 6 - Position des trois caméras (`top`, `side`, `angle45`) autour des zones.*
+*Figure 7 - Position des trois caméras (`top`, `side`, `angle45`) autour des zones.*
 
 ![Images des trois caméras](images/vues_cameras.jpg)
 
-*Figure 7 - Ce que voit chaque caméra (`top`, `side`, `angle45`).*
+*Figure 8 - Ce que voit chaque caméra (`top`, `side`, `angle45`).*
 
 ### 3.2 Architecture logicielle
 
@@ -164,7 +168,7 @@ Tout tourne sur le PC de la cellule (Ubuntu, GPU RTX 3050 Ti). Le serveur GPU de
 
 ![Architecture logicielle et flux de données](images/architecture_logicielle.png)
 
-*Figure 8 - Architecture logicielle et flux de données.*
+*Figure 9 - Architecture logicielle et flux de données.*
 
 ### 3.3 Algorithmes choisis et justification
 
@@ -225,7 +229,7 @@ La destination est choisie par le logiciel : pièce conforme → modèle « éch
 
 ![Fenêtre de la cellule P-IA](images/fenetre_cellule.png)
 
-*Figure 9 - Interface de la cellule : vues du modèle, mesure dans la zone d'échange et trames.*
+*Figure 10 - Interface de la cellule : vues du modèle, mesure dans la zone d'échange et trames.*
 
 ## 5. Imitation learning
 
