@@ -10,7 +10,7 @@ Dec 11, 2026 · @Maxime Bourguignon @Nicolas Bonafede
 | Membres | Maxime Bourguignon, Nicolas Bonafede |
 | Dates | Décembre 2026 |
 | Dépôt Git | [github.com/Bixymax/IA\_lerobot](https://github.com/Bixymax/IA_lerobot) |
-| Équipe P-Robo partenaire | Equipe 3 |
+| Équipe P-Robo partenaire | Baptiste Plusquin, Philip Schmetz, Dalyan virzi|
 
 ## 1. Introduction
 
