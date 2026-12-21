@@ -57,7 +57,7 @@ La chaîne compte trois zones. Le P-IA gère l'alimentation, le P-Robo l'assembl
 
 *Figure 3 - Installation vue du côté du SO-101 : zone d'assemblage et Stäubli de P-Robo, caméras `top` et `angle45`.*
 
-![Table annotée staubli vue du côté de l'alimentation](images/staubli_annote.jpg)
+![Table annotée staubli vue du côté de l'alimentation](images/staubli_annote.png)
 
 *Figure 4 - Installation complète annotée : zones d'alimentation, poubelle, échange et assemblage, avec le SO-101 (P-IA) et le Stäubli (P-Robo).*
 
