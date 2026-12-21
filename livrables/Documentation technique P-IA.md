@@ -360,7 +360,7 @@ La chaîne de vision et le geste du SO-101 fonctionnent, avec des limites. Le ma
 ### 7.2 Limitations
 
 - **Triangle** : c'est la forme où le SO-101 a le plus de mal à prendre la pièce. Les caméras sont placées comme lors de l'enregistrement du triangle, ce qui améliore la prise sur cette forme.
-- **Position dans la zone d'échange** : le modèle prend mieux la pièce à certains endroits de la zone qu'à d'autres.
+- **Position dans la zone d'alimentation** : le modèle prend mieux la pièce à certains endroits de la zone qu'à d'autres.
 - **Cadrage des caméras** : un déplacement d'une quinzaine de pixels fait rater la prise à côté de la pièce.
 - **Lumière** : la plaque blanche ne bloque pas toute la lumière de la fenêtre, des restes lumineux subsistent ; la luminosité change au fil du temps, et les performances du masquage baissent ; un changement d'éclairage invalide le fond et les références.
 - **Pièces qui se touchent** : elles forment une seule tache et ne sont pas mesurables.
