@@ -360,7 +360,7 @@ La chaîne de vision et le geste du SO-101 fonctionnent, avec des limites. Le ma
 | Critère | Cible | Résultat | Atteint |
 | --- | --- | --- | --- |
 | Détection de la forme et de la conformité | aucune pièce défectueuse envoyée en zone d'échange | 0 erreur sur 79 mesures (16/11) | oui |
-| Prise et dépôt par le SO-101 | au moins 8 réussites sur 10, en 2 essais au maximum par pièce | prise réussie dans 60 à 70 % des cas | non |
+| Prise et dépôt par le SO-101 | au moins 8 réussites sur 10, en 2 essais au maximum par pièce | prise réussie dans 60 à 70 % des cas | non sémontré |
 | Position transmise au Stäubli | erreur de 5 mm au maximum en X et en Y | 3 mm au maximum | oui |
 | Sécurité de la zone d'échange | jamais les deux robots ensemble dans la zone | 31 tests automatiques du protocole réussis, et un cycle complet sans incident | oui |
 | Communication | cycle complet demande → coordonnées → accusé sans intervention sur le réseau | un test complet réalisé | oui |
