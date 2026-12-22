@@ -117,7 +117,7 @@ Les formes s'écrivent `Etoile`, `Cercle`, `Triangle`, `Hexagone`. X et Y sont e
 | Accusé d'une autre forme, ou nouvelle demande sans accusé | bloqué |
 | Échec d'envoi des coordonnées | bloqué |
 
-Document commun de référence : `docs/protocole_tcp.md`, d’après le cahier des charges P-Robo. Le protocole et les validations se déroulent avec P-Robo comme le code le prévoit : l’accusé n’est envoyé qu’une fois le Stäubli sorti du plan de travail P-IA. L’adresse IP du PC est variable (Wi-Fi) : relevez-la à chaque séance et saisissez-la côté robot, sur le port 5000.
+Document commun de référence : docs/protocole_tcp.md, établi avec P-Robo d'après leur cahier des charges du 27/09/2026. Il a été utilisé sans aucun problème pendant tous nos essais, dont un cycle complet avec le Stäubli. Côté P-Robo, l'accusé n'est envoyé qu'une fois le Stäubli sorti du plan de travail P-IA. L'adresse IP du PC est variable (Wi-Fi) : relevez-la à chaque séance et saisissez-la côté robot, sur le port 5000.
 
 ## 3. Architecture de la partie IA
 
@@ -178,7 +178,7 @@ Tout tourne sur le PC de la cellule (Ubuntu, GPU RTX 3050 Ti). Le serveur GPU de
 - les références s'apprennent avec quelques pièces conformes, sans annoter un jeu de données ;
 - chaque rejet s'explique par une mesure.
 
-**Imitation learning avec ACT** (Action Chunking with Transformers, bibliothèque LeRobot) : le geste s'apprend par téléopération, sans programmer de trajectoire, et le modèle est assez léger pour le GPU du portable. SmolVLA a été envisagé, car il peut recevoir une instruction textuelle. Nous avons retenu ACT, plus léger à entraîner et à exécuter sur le PC de la cellule. Le choix de la pièce, qu'une instruction aurait pu porter, est assuré par la vision et le masquage, avec un modèle par destination.
+**Imitation learning avec ACT** (Action Chunking with Transformers, bibliothèque LeRobot) : le geste s'apprend par téléopération, sans programmer de trajectoire, et le modèle est assez léger pour le GPU du portable. SmolVLA a été envisagé, car il peut recevoir une instruction textuelle, mais il a été écarté : trop complexe à mettre en œuvre dans le temps du projet. ACT est plus simple à entraîner et assez léger pour le PC de la cellule. Le choix de la pièce, qu'une instruction aurait pu porter, est assuré par la vision et le masquage, avec un modèle par destination.
 
 **Masquage des pièces** plutôt que réentraînement sur des scènes encombrées : le premier modèle, entraîné avec une seule pièce, visait « au milieu » quand il y en avait plusieurs.
 
@@ -221,6 +221,8 @@ Les coordonnées envoyées sont exprimées dans le repère de la zone d'échange
 | Position X, Y | erreur moyenne 2,5 mm, maximum 3 mm |
 | Orientation RZ sur les vraies pièces | erreur maximum 2,5° |
 
+Méthode : la pièce est posée à plat contre les axes X et Y, près de l'origine (0 ; 0) de la zone d'échange. Le centre de la pièce est mesuré à la règle, puis comparé aux coordonnées calculées par le programme. L'écart moyen est de 2,5 mm, et le plus grand écart mesuré est de 3 mm.
+
 ### 4.3 Intégration avec l'imitation learning
 
 La vision ne transmet au modèle **que des images** : ni coordonnées ni classe. Avant chaque geste, elle choisit la cible et la verrouille. Pendant tout le geste, les trois caméras montrent cette seule pièce, les autres étant remplacées par le fond.
@@ -254,6 +256,8 @@ Les démonstrations sont faites en téléopération : l'opérateur bouge le bras
 | --- | --- | --- | --- |
 | `so101_masque_echange_toutes_formes` | 400 | 154 546 | 100 par forme, dépôt en zone d'échange |
 | `so101_masque_poubelle_complet` | 233 | 91 097 | pièces défectueuses vers la poubelle |
+
+Il n'y a pas de répartition imposée : les formes et leurs positions dans la zone d'alimentation varient de façon aléatoire d'un épisode à l'autre.
 
 Un épisode dure en moyenne 13 s, à 30 images/s. Les jeux de données sont sur Hugging Face, sous le compte `Bixymax`. Les différentes positions de la pièce dans la zone d'échange ont été enregistrées à différentes heures de la journée, donc avec une lumière variable. De fausses pièces masquées ont aussi été ajoutées pour que le modèle s'habitue.
 
@@ -294,7 +298,7 @@ Pour le modèle « poubelle », remplacer `echange_toutes_formes` par `poubelle_
 | 26/11 | premier test sur le PC sans GPU | 2,4 Hz, inutilisable | le GPU est indispensable |
 | avant le 03/12 | essai sur le bras | prise parfois à côté, surtout les triangles | écart de cadrage soupçonné |
 | 07 et 08/12 | recalage logiciel des images au cadrage d'entraînement | visée jugée meilleure, sans comptage | le recadrage logiciel a amélioré la précision du modèle « poubelle » |
-| 08/12 | limite de mouvement portée de 10 à 45 | seul le poignet reste bridé | 39 % des images d'entraînement dépassent l'écart de 10 |
+| 08/12 | limite de déplacement par commande (max_relative_target) portée de 10 à 45 unités moteur | seul le poignet reste bridé | 39 % des images d'entraînement dépassaient un écart de 10 unités |
 
 ## 6. Organisation du code
 
@@ -336,7 +340,7 @@ Versions utilisées : Ubuntu 26.04, Python 3.12, LeRobot 0.6.2, PyTorch 2.11, Op
 
 ## 7. Résultats, limitations et améliorations
 
-La chaîne de vision et le geste du SO-101 fonctionnent, avec des limites. Le masquage réussit dans environ 80 % des cas, et le SO-101 prend la pièce dans 60 à 70 % des cas. Ces taux sont des estimations d'après les essais, pas un comptage essai par essai.
+La chaîne de vision et le geste du SO-101 fonctionnent, avec des limites. Le masquage réussit dans environ 80 % des cas, et le SO-101 prend la pièce dans 60 à 70 % des cas. Ces taux sont des estimations faites pendant les essais. Ils n'ont pas été comptés essai par essai, faute d'accès à la cellule avant la remise.
 
 ### 7.1 Résultats
 
@@ -356,9 +360,9 @@ La chaîne de vision et le geste du SO-101 fonctionnent, avec des limites. Le ma
 | Critère | Cible | Résultat | Atteint |
 | --- | --- | --- | --- |
 | Détection de la forme et de la conformité | aucune pièce défectueuse envoyée en zone d'échange | 0 erreur sur 79 mesures (16/11) | oui |
-| Prise et dépôt par le SO-101 | au moins 8 réussites sur 10, en 2 essais au maximum par pièce | prise réussie dans 60 à 70 % des cas | non |
+| Prise et dépôt par le SO-101 | au moins 8 réussites sur 10, en 2 essais au maximum par pièce | prise réussie dans 60 à 70 % des cas | non démontré |
 | Position transmise au Stäubli | erreur de 5 mm au maximum en X et en Y | 3 mm au maximum | oui |
-| Sécurité de la zone d'échange | jamais les deux robots ensemble dans la zone | aucun incident signalé | oui |
+| Sécurité de la zone d'échange | jamais les deux robots ensemble dans la zone | 31 tests automatiques du protocole réussis, et un cycle complet sans incident | oui |
 | Communication | cycle complet demande → coordonnées → accusé sans intervention sur le réseau | un test complet réalisé | oui |
 
 ### 7.2 Limitations
@@ -369,7 +373,7 @@ La chaîne de vision et le geste du SO-101 fonctionnent, avec des limites. Le ma
 - **Lumière** : la plaque blanche ne bloque pas toute la lumière de la fenêtre, des restes lumineux subsistent ; la luminosité change au fil du temps, et les performances du masquage baissent ; un changement d'éclairage invalide le fond et les références.
 - **Pièces qui se touchent** : elles forment une seule tache et ne sont pas mesurables.
 - **Petits défauts** : sous environ 3 fois la dispersion de mesure (≈ 1 px par mm), ils ne sont pas détectés.
-- **Cercle et hexagone** se ressemblent : 4 hexagones sur 69 classés cercle lors d'un essai.
+- **Cercle et hexagone** : leurs contours se ressemblent. Le 09/11, 4 hexagones sur 69 étaient classés cercle. Après l'ajout de nouvelles mesures du contour et un nouvel apprentissage des références, aucune erreur sur 79 mesures le 16/11. Les références doivent être réapprises si la lumière change.
 - **Pièces alignées avec la caméra `side`** : si deux pièces sont alignées par rapport à cette caméra, le masquage se fait mal et le bras va chercher entre les deux pièces. Il faut éviter de les aligner.
 - **Pièces effacées** : elles sont toujours là physiquement, le bras peut les heurter.
 
@@ -394,6 +398,7 @@ Classées par priorité, de l'effet le plus important au moins important :
 
 - [LeRobot, imitation learning sur robots réels](https://huggingface.co/docs/lerobot/en/il_robots)
 - Cahiers des charges : `consignes/` (UE, alimentation et échange, communication TCP/IP)
+- Zhao et al. (2023), Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware (ACT), arXiv:2304.13705.
 
 ### Documents du dépôt
 
