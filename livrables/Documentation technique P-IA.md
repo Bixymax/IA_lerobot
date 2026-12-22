@@ -10,7 +10,7 @@ Dec 11, 2026 · @Maxime Bourguignon @Nicolas Bonafede
 | Membres | Maxime Bourguignon, Nicolas Bonafede |
 | Dates | Décembre 2026 |
 | Dépôt Git | [github.com/Bixymax/IA\_lerobot](https://github.com/Bixymax/IA_lerobot) |
-| Équipe P-Robo partenaire | Baptiste Plusquin, Philip Schmetz, Dalyan Virzi|
+| Équipe P-Robo partenaire | Baptiste Plusquin, Philip Schmetz, Dalyan Virzi |
 
 ## 1. Introduction
 
@@ -117,7 +117,7 @@ Les formes s'écrivent `Etoile`, `Cercle`, `Triangle`, `Hexagone`. X et Y sont e
 | Accusé d'une autre forme, ou nouvelle demande sans accusé | bloqué |
 | Échec d'envoi des coordonnées | bloqué |
 
-Document commun de référence : docs/protocole_tcp.md, établi avec P-Robo d'après leur cahier des charges du 27/09/2026. Il a été utilisé sans aucun problème pendant tous nos essais, dont un cycle complet avec le Stäubli. Côté P-Robo, l'accusé n'est envoyé qu'une fois le Stäubli sorti du plan de travail P-IA. L'adresse IP du PC est variable (Wi-Fi) : relevez-la à chaque séance et saisissez-la côté robot, sur le port 5000.
+Document commun de référence : `docs/protocole_tcp.md`, établi avec P-Robo d'après leur cahier des charges du 27/09/2026. Il a été utilisé sans problème lors de notre test complet avec le Stäubli. Côté P-Robo, l'accusé n'est envoyé qu'une fois le Stäubli sorti du plan de travail P-IA. L'adresse IP du PC est variable (Wi-Fi) : relevez-la à chaque séance et saisissez-la côté robot, sur le port 5000.
 
 ## 3. Architecture de la partie IA
 
@@ -360,7 +360,7 @@ La chaîne de vision et le geste du SO-101 fonctionnent, avec des limites. Le ma
 | Critère | Cible | Résultat | Atteint |
 | --- | --- | --- | --- |
 | Détection de la forme et de la conformité | aucune pièce défectueuse envoyée en zone d'échange | 0 erreur sur 79 mesures (16/11) | oui |
-| Prise et dépôt par le SO-101 | au moins 8 réussites sur 10, en 2 essais au maximum par pièce | prise réussie dans 60 à 70 % des cas | non démontré |
+| Prise et dépôt par le SO-101 | au moins 8 réussites sur 10, en 2 essais au maximum par pièce | prise réussie dans 60 à 70 % des cas | non |
 | Position transmise au Stäubli | erreur de 5 mm au maximum en X et en Y | 3 mm au maximum | oui |
 | Sécurité de la zone d'échange | jamais les deux robots ensemble dans la zone | 31 tests automatiques du protocole réussis, et un cycle complet sans incident | oui |
 | Communication | cycle complet demande → coordonnées → accusé sans intervention sur le réseau | un test complet réalisé | oui |
@@ -398,7 +398,6 @@ Classées par priorité, de l'effet le plus important au moins important :
 
 - [LeRobot, imitation learning sur robots réels](https://huggingface.co/docs/lerobot/en/il_robots)
 - Cahiers des charges : `consignes/` (UE, alimentation et échange, communication TCP/IP)
-- Zhao et al. (2023), Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware (ACT), arXiv:2304.13705.
 
 ### Documents du dépôt
 
